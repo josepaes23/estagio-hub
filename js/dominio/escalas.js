@@ -4,6 +4,10 @@ import { porId, copiar, novoId } from './comum.js';
 import { moduloDaTurma, turmaNoModulo } from './rotacao.js';
 import { alunosDoGrupo, gruposDaTurma, turmaDoGrupo } from './turmas.js';
 import { preceptoresDoModulo } from './preceptores.js';
+import { atividadesDe, atividadesNoTurno } from './atividades.js';
+import { temVariosPeriodos, periodoDoModulo } from './periodos.js';
+import { diasDaSemanaEntre } from './calendario.js';
+import { feriadosDe } from './feriados.js';
 
 export const alocacaoEm = (dados, rodizioId, preceptorId, slot) =>
   dados.alocacoes.find((a) => a.rodizioId === rodizioId && a.preceptorId === preceptorId && a.slot === slot);
@@ -15,11 +19,14 @@ export const alocacoesDoGrupo = (dados, rodizioId, grupoId) =>
 export const preceptoresLivres = (dados, rodizioId, moduloId, slot) =>
   preceptoresDoModulo(dados, moduloId).filter((p) => p.horario.includes(slot) && !alocacaoEm(dados, rodizioId, p.id, slot));
 
-// Número da escala no semestre: no rodízio 1 ficam as escalas 1, 2 e 3; no rodízio 2, as 4, 5 e 6...
+// Número da escala no semestre, dentro do período do módulo: no rodízio 1 ficam as escalas 1, 2 e 3;
+// no rodízio 2, as 4, 5 e 6... (cada período tem as suas escalas de 1 a 9).
 export function numeroEscala(dados, rodizioId, moduloId) {
   const rodizio = porId(dados.rodizios, rodizioId);
-  const posicaoDoModulo = dados.modulos.findIndex((m) => m.id === moduloId);
-  return (rodizio.ordem - 1) * dados.modulos.length + posicaoDoModulo + 1;
+  const periodo = periodoDoModulo(dados, moduloId);
+  const modulos = temVariosPeriodos(dados) ? dados.modulos.filter((m) => periodo && m.periodoId === periodo.id) : dados.modulos;
+  const posicaoDoModulo = modulos.findIndex((m) => m.id === moduloId);
+  return (rodizio.ordem - 1) * modulos.length + posicaoDoModulo + 1;
 }
 
 // Confere se o grupo pode ocupar o turno do preceptor. Devolve uma lista de avisos:
@@ -45,6 +52,12 @@ export function avaliarGrupo(dados, rodizioId, preceptorId, slot, grupoId, ignor
     const outroPreceptor = porId(dados.preceptores, ocupado.preceptorId);
     avisos.push({ nivel: 'bloqueia', texto: `Já está com ${outroPreceptor.nome} neste horário.` });
   }
+
+  // Turno reservado para uma atividade fixa do módulo do grupo (como a prática simulada): o grupo não está livre.
+  atividadesNoTurno(dados, moduloDaTurma(dados, rodizioId, turmaId), slot).forEach((atividade) => {
+    const onde = atividade.local ? ` (${atividade.local})` : '';
+    avisos.push({ nivel: 'bloqueia', texto: `Neste horário o grupo tem ${atividade.nome}${onde}.` });
+  });
 
   if (!preceptor.horario.includes(slot)) {
     avisos.push({ nivel: 'alerta', texto: 'Fora do horário de preceptoria cadastrado.' });
@@ -75,6 +88,8 @@ export function gruposParaSlot(dados, rodizioId, preceptorId, slot) {
 // Coloca, troca ou retira o grupo de um turno do preceptor. Com grupoId vazio, o turno fica livre.
 // "quando" é a data e hora da mudança, que vai para o histórico (dados.trocas).
 export function definirGrupo(dados, { rodizioId, preceptorId, slot }, grupoId, quando) {
+  if (!porId(dados.preceptores, preceptorId)) return { ok: false, dados, motivo: 'Esse preceptor não está no cadastro.' };
+  if (grupoId && !porId(dados.grupos, grupoId)) return { ok: false, dados, motivo: 'Esse grupo não está no cadastro.' };
   const atual = alocacaoEm(dados, rodizioId, preceptorId, slot);
   const de = atual ? atual.grupoId : null;
   const para = grupoId || null;
@@ -103,6 +118,7 @@ export function trocarPreceptor(dados, { rodizioId, preceptorId, slot }, novoPre
 
   const novo = porId(dados.preceptores, novoPreceptorId);
   const antigo = porId(dados.preceptores, preceptorId);
+  if (!novo || !antigo) return { ok: false, dados, motivo: 'Esse preceptor não está no cadastro.' };
   if (novo.moduloId !== antigo.moduloId) return { ok: false, dados, motivo: `${novo.nome} é de outro módulo.` };
   if (!novo.horario.includes(slot)) return { ok: false, dados, motivo: `${novo.nome} não atende neste horário.` };
   if (alocacaoEm(dados, rodizioId, novoPreceptorId, slot)) return { ok: false, dados, motivo: `${novo.nome} já tem grupo neste horário.` };
@@ -113,18 +129,55 @@ export function trocarPreceptor(dados, { rodizioId, preceptorId, slot }, novoPre
   return { ok: true, dados: novosDados };
 }
 
-// Carga horária do grupo no rodízio: turnos na semana × horas do turno × semanas do rodízio.
-// Cada turno conta uma vez: se o grupo está com dois preceptores no mesmo horário (choque),
-// ele não ganha horas a mais por isso.
+// Opção da carga horária (dados.cargaPeloCalendario; dados salvos antes não têm: desligada).
+//  - Desligada: turnos por semana × horas do turno × semanas do rodízio.
+//  - Ligada: cada turno conta os dias de verdade daquele dia da semana no rodízio, sem os feriados.
+// Vale para a carga dos grupos e para as horas da relação de alunos; por isso, mudar a opção muda as relações.
+export function definirCargaPeloCalendario(dados, ligada) {
+  if (Boolean(dados.cargaPeloCalendario) === Boolean(ligada)) return { ok: true, dados }; // já estava assim
+  const novosDados = copiar(dados);
+  novosDados.cargaPeloCalendario = Boolean(ligada);
+  if (!dados.relacoes.length) return { ok: true, dados: novosDados };
+  // As relações emitidas com a outra conta passam a ter horas diferentes (ao ligar, as emitidas por semanas;
+  // ao desligar, as emitidas pelo calendário).
+  const alerta = 'As horas mudaram: as relações de alunos emitidas com a outra conta aparecem como "Mudou" até serem emitidas de novo.';
+  return { ok: true, dados: novosDados, alerta };
+}
+
+// Quantas vezes o turno ('seg-m') acontece no rodízio: com a opção ligada, os dias daquele dia da semana
+// no rodízio que não são feriado; desligada, o número de semanas do rodízio.
+export function vezesNoRodizio(dados, rodizio, slot) {
+  if (!dados.cargaPeloCalendario) return rodizio.semanas;
+  const feriados = new Set(feriadosDe(dados).map((feriado) => feriado.data));
+  return diasDaSemanaEntre(rodizio.inicio, rodizio.fim, slot.split('-')[0]).filter((data) => !feriados.has(data)).length;
+}
+
+// Horas que a escala precisa cobrir no módulo: a parte prática da carga horária. A parte teórica
+// (modulo.horasTeoricas, 20 h em vários estágios da matriz) não acontece nos turnos da escala.
+// Dados salvos sem horasTeoricas: a meta é o total, como antes.
+export const metaPratica = (modulo) => modulo.metaHoras - (modulo.horasTeoricas || 0);
+
+// Carga horária do grupo no rodízio: turnos na semana × horas do turno × semanas do rodízio
+// (com a opção cargaPeloCalendario, cada turno conta os dias de verdade, sem os feriados: veja vezesNoRodizio).
+// Entram os turnos com preceptor e os das atividades fixas do módulo que contam na carga (turnosAtividade).
+// Cada turno conta uma vez: se o grupo está com dois preceptores no mesmo horário (choque), ou com preceptor
+// no horário de uma atividade, ele não ganha horas a mais por isso.
 export function cargaGrupo(dados, rodizioId, grupoId) {
   const modulo = porId(dados.modulos, moduloDaTurma(dados, rodizioId, turmaDoGrupo(dados, grupoId)));
   const rodizio = porId(dados.rodizios, rodizioId);
-  const turnos = new Set(alocacoesDoGrupo(dados, rodizioId, grupoId).map((a) => a.slot)).size;
-  if (!modulo) return { turnos, horasSemana: 0, total: 0, meta: 0, falta: 0 };
+  const comPreceptor = new Set(alocacoesDoGrupo(dados, rodizioId, grupoId).map((a) => a.slot));
+  const peloCalendario = Boolean(dados.cargaPeloCalendario);
+  if (!modulo) return { turnos: comPreceptor.size, turnosAtividade: 0, horasSemana: 0, total: 0, meta: 0, falta: 0, peloCalendario };
 
+  const deAtividade = new Set(atividadesDe(dados)
+    .filter((atividade) => atividade.contaNaCarga && atividade.modulos.includes(modulo.id))
+    .map((atividade) => atividade.slot));
+  const slots = new Set([...comPreceptor, ...deAtividade]);
+  const turnos = slots.size;
   const horasSemana = turnos * modulo.horasTurno;
-  const total = horasSemana * rodizio.semanas;
-  return { turnos, horasSemana, total, meta: modulo.metaHoras, falta: Math.max(0, modulo.metaHoras - total) };
+  const total = [...slots].reduce((soma, slot) => soma + vezesNoRodizio(dados, rodizio, slot), 0) * modulo.horasTurno;
+  const meta = metaPratica(modulo);
+  return { turnos, turnosAtividade: deAtividade.size, horasSemana, total, meta, falta: Math.max(0, meta - total), peloCalendario };
 }
 
 // Resumo de cada escala do rodízio, para a tabela do painel.

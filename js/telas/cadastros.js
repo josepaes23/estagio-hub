@@ -4,7 +4,7 @@ import { seletor } from '../componentes.js';
 import { telaPreceptores, acoes as acoesDosPreceptores } from './preceptores.js';
 import { telaTurmas, acoes as acoesDasTurmas } from './turmas.js';
 import { telaUnidades } from './unidades.js';
-import { telaPeriodo } from './periodo.js';
+import { telaPeriodo, acoes as acoesDoPeriodo } from './periodo.js';
 
 const CADASTROS = [
   { id: 'preceptores', nome: 'Preceptores', tela: telaPreceptores },
@@ -33,4 +33,5 @@ export const acoes = {
   },
   ...acoesDosPreceptores,
   ...acoesDasTurmas,
+  ...acoesDoPeriodo,
 };

@@ -18,6 +18,9 @@ export const plural = (quantidade, singular, varios) => `${quantidade} ${quantid
 export const somar = (lista, valorDe) => lista.reduce((total, item) => total + valorDe(item), 0);
 
 // As datas ficam guardadas no formato ISO: "2026-08-03" ou "2026-10-22T10:00".
+// Número em algarismos romanos, como a coordenação escreve o rodízio: 3 → "III" (de 1 a 12).
+export const romano = (numero) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][numero] || String(numero);
+
 export const formatarData = (iso) => iso.slice(0, 10).split('-').reverse().join('/'); // "03/08/2026"
 export const formatarDiaMes = (iso) => formatarData(iso).slice(0, 5); // "03/08"
 export const formatarDataHora = (iso) => `${formatarDiaMes(iso)} às ${iso.slice(11, 16)}`; // "22/10 às 10:00"
@@ -32,3 +35,6 @@ export function agora() {
   const hora = [instante.getHours(), instante.getMinutes(), instante.getSeconds()].map(doisDigitos).join(':');
   return `${dia}T${hora}`;
 }
+
+// A data de hoje, sem a hora: "2026-11-10".
+export const hoje = () => agora().slice(0, 10);

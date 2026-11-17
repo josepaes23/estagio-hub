@@ -11,6 +11,21 @@
 .grade th.preceptor { padding: 6px 14px; font-weight: 400; min-width: 210px; }
 .grade th.preceptor b { font-weight: 600; }
 
+/* A coluna do preceptor fica parada ao rolar a grade para o lado (no celular, a grade é mais larga que a tela).
+   Ela precisa de fundo sólido, para os turnos passarem por baixo, e das próprias linhas, porque as linhas
+   da tabela não acompanham uma célula fixa. Fica abaixo do cabeçalho da página e da gaveta. */
+.grade .col-preceptor, .grade th.preceptor {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line);
+}
+.grade th.preceptor { background: var(--surface); }
+.grade tbody tr:last-child th.preceptor { box-shadow: inset -1px 0 0 var(--line); }
+@media (max-width: 560px) {
+  .grade th.preceptor { min-width: 140px; width: 140px; }   /* sobra mais espaço para os turnos; o nome quebra linha */
+}
+
 /* Célula de um turno. */
 .cel {
   width: 100%;
@@ -32,9 +47,21 @@
   font-weight: 400;
   font-size: 13px;
 }
-.cel.conflito { background: var(--erro-soft); color: var(--erro); border-color: var(--erro); }   /* grupo com dois preceptores */
+/* Grupo com dois preceptores: borda mais grossa que a do "fora do horário", para não depender só da cor. */
+.cel.conflito { background: var(--erro-soft); color: var(--erro); border-color: var(--erro); border-width: 2px; }
 .cel.fora { background: var(--aviso-soft); color: var(--aviso); border-color: var(--aviso); }       /* fora do horário do preceptor */
 .cel.sel { outline: 2px solid var(--accent); outline-offset: 1px; }                                 /* turno aberto na gaveta */
+
+/* Atividade fixa (prática simulada): todos os grupos no mesmo turno, sem preceptor. Não é clicável. */
+.cel.atividade {
+  display: grid;
+  place-items: center;
+  cursor: default;
+  background: var(--sunk);
+  color: var(--muted);
+  border-color: var(--line-strong);
+}
+.cel.atividade:hover { border-color: var(--line-strong); }
 
 /* Turno em que o preceptor não atende: listrado. */
 td.nao-atende { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--sunk) 5px 7px); }
@@ -60,7 +87,9 @@ td.nao-atende { background: repeating-linear-gradient(135deg, transparent 0 5px,
 .amostra.cel-a { background: var(--accent-soft); color: var(--accent); }
 .amostra.livre-a { border: 1px dashed var(--line-strong); font-weight: 400; }
 .amostra.nao-a { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--sunk) 5px 7px); border: 1px solid var(--line); }
-.amostra.conflito-a { background: var(--erro-soft); color: var(--erro); border: 1px solid var(--erro); margin-left: 6px; }
+.amostra.conflito-a { background: var(--erro-soft); color: var(--erro); border: 2px solid var(--erro); margin-left: 6px; }
+.amostra.fora-a { background: var(--aviso-soft); color: var(--aviso); border: 1px solid var(--aviso); }
+.amostra.atividade-a { background: var(--sunk); color: var(--muted); border: 1px solid var(--line-strong); }
 .amostra:not(:first-child) { margin-left: 8px; }
 
 /* Gaveta do turno: lista de grupos e de preceptores livres. */

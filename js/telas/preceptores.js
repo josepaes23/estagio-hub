@@ -1,17 +1,19 @@
-// Cadastros > Preceptores: a lista, com filtro por módulo e busca por nome ou CRM.
+// Cadastros > Preceptores: a lista do período escolhido, com filtro por módulo e busca por nome ou CRM.
 // A ficha de cada preceptor abre numa gaveta (telas/ficha-preceptor.js).
-import { estado } from '../estado.js';
-import { porId, porNome, camposFaltando, descreverDias } from '../dominio/index.js';
+import { estado, dadosNaTela } from '../estado.js';
+import { porId, porNome, camposFaltando, descreverDias, locaisQueValem } from '../dominio/index.js';
 import { opcoesDeModulo } from '../componentes.js';
 import { escapar, plural, semAcento } from '../util.js';
 
 export function telaPreceptores() {
-  const { dados, ui } = estado;
+  const { ui } = estado;
+  const dados = dadosNaTela();
   const lista = preceptoresFiltrados(dados, ui);
   const linhas = lista.map((preceptor) => linhaDoPreceptor(dados, preceptor)).join('');
 
   return `
     <section class="secao">
+      <h2>Preceptores</h2>
       <div class="ferramentas">
         <div class="campo-inline">
           <label for="filtro-modulo">Módulo</label>
@@ -40,10 +42,12 @@ export function telaPreceptores() {
     </section>`;
 }
 
+// Um filtro de módulo de outro período (que não está na lista) vale como "Todos".
 function preceptoresFiltrados(dados, ui) {
   const termo = semAcento(ui.busca);
+  const filtro = porId(dados.modulos, ui.filtroModulo) ? ui.filtroModulo : '';
   return dados.preceptores
-    .filter((p) => !ui.filtroModulo || p.moduloId === ui.filtroModulo)
+    .filter((p) => !filtro || p.moduloId === filtro)
     .filter((p) => !termo || semAcento(p.nome).includes(termo) || String(p.crm).includes(termo))
     .sort(porNome);
 }
@@ -61,10 +65,11 @@ function linhaDoPreceptor(dados, preceptor) {
     <tr>
       <td><b>${escapar(preceptor.nome)}</b><span class="sub">${crm}</span></td>
       <td>${escapar(modulo.nome)}</td>
-      <td>${unidade ? escapar(unidade.nome) : '—'}<span class="sub">${escapar(preceptor.setor || '')}</span></td>
+      <td>${unidade ? escapar(unidade.nome) : '—'}<span class="sub">${escapar(preceptor.setor || '')}${locaisQueValem(preceptor) ? ' · e outros locais' : ''}</span></td>
       <td class="horario-txt">${escapar(descreverDias(preceptor.horario))}</td>
       <td>${situacao}</td>
-      <td><button type="button" class="link" data-acao="abrir-ficha" data-id="${escapar(preceptor.id)}">Abrir ficha</button></td>
+      <td><button type="button" class="link" data-acao="abrir-ficha" data-id="${escapar(preceptor.id)}"
+        aria-label="Abrir ficha de ${escapar(preceptor.nome)}">Abrir ficha</button></td>
     </tr>`;
 }
 

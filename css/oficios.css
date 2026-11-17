@@ -1,0 +1,106 @@
+/* Aba Ofícios (js/telas/oficios.js): as páginas no formato dos documentos da coordenação.
+   Cada página (.folha) tem o tamanho de uma folha A4 e aparece na tela exatamente como sai no papel.
+   As cores são as do documento deles (variáveis --doc-..., no começo do base.css). */
+
+/* As folhas, uma embaixo da outra. No celular, a folha (que tem a largura de um A4) rola para o lado. */
+.folhas { position: relative; overflow-x: auto; padding-bottom: 8px; }
+.folha {
+  position: relative;            /* segura os textos só para leitor de tela (.sr) dentro da folha */
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto 24px;
+  padding: 15mm;
+  background: var(--doc-papel);
+  color: var(--doc-tinta);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  /* Arial, e não a Public Sans do resto da página: é a letra dos arquivos baixados (PDF e Word), que precisam de
+     uma letra que todo computador tem. Assim a folha na tela, o PDF e o Word saem iguais. */
+  font-family: Arial, Helvetica, sans-serif;
+  /* Sem o "aperto" entre pares de letras (como "AV") que o navegador faz: o PDF e o Word não fazem, e com ele
+     uma linha poderia caber aqui e quebrar no arquivo baixado. */
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-size: 8.5pt;
+  line-height: 1.3;
+}
+.folha p { margin: 0; }
+
+/* As tabelas do ofício: bordas finas, texto centralizado, em maiúsculas e negrito, como no documento deles. */
+.folha table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.folha table th, .folha table td {
+  border: 1px solid var(--doc-linha);
+  padding: 1.5mm 1mm;
+  color: var(--doc-tinta);
+  background: none;
+  font-size: inherit;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
+.folha table + table { margin-top: 5mm; }
+
+/* Daqui em diante, toda regra começa com .folha: assim ela vale mais que a regra geral das tabelas, acima. */
+
+/* A semana: "ESCALA 01" e "MANHÃ"/"TARDE" na primeira coluna; o título do módulo em azul-claro. Letra pequena,
+   como no documento deles, para nome, setor e unidade caberem numa linha cada. */
+.folha .oficio-semana { font-size: 7pt; }
+.folha .oficio-semana .oficio-numero, .folha .oficio-semana tbody th { width: 19mm; }
+.folha .oficio-semana thead th { padding: 0.8mm; }
+.folha .oficio-titulo, .folha .oficio-calendario .oficio-numero { background: var(--doc-azul-claro); }
+.folha .oficio-semana tbody td { height: 15mm; }
+.folha .oficio-semana tbody td p + p { margin-top: 2mm; }
+.folha .sem-quebra { white-space: nowrap; }
+.folha .oficio-conflito { outline: 2px solid var(--doc-folga); outline-offset: -2px; }
+.folha .oficio-aviso { color: var(--doc-folga); }
+
+/* A faixa do calendário: os dias numa linha só; sábados, domingos e feriados em vermelho. */
+.folha .oficio-calendario { font-size: 6pt; }
+.folha .oficio-calendario th, .folha .oficio-calendario td { padding: 0.5mm 0; }
+.folha .oficio-calendario .oficio-numero { width: 14mm; font-size: 6.8pt; }
+.folha .oficio-calendario td.folga { background: var(--doc-folga); }
+.folha .oficio-calendario abbr { text-decoration: none; }
+
+/* Os alunos: "GRUPO A1" e a tabela N° / Nome Completo / R.A., com letra maior; nomes à esquerda, sem negrito. */
+.folha .oficio-alunos { font-size: 12pt; }
+.folha .oficio-alunos .col-n { width: 15mm; }
+.folha .oficio-alunos .col-ra { width: 38mm; }
+.folha .oficio-alunos th, .folha .oficio-alunos td { padding: 1.2mm 1.5mm; }
+.folha .oficio-alunos td { font-weight: 400; text-align: left; }
+.folha .oficio-alunos .oficio-n { text-align: center; font-weight: 700; }
+.folha .oficio-alunos .oficio-grupo { text-align: left; font-size: 14pt; }
+
+/* Capa: logo, faixa azul com as linhas da instituição, as linhas do ofício e a barra azul embaixo. */
+.folha-capa { text-align: center; }
+.oficio-logo { display: block; height: 30mm; width: auto; margin: 0 auto 8mm; }
+.oficio-faixa {
+  background: var(--doc-azul);
+  padding: 3mm 0;
+  font-size: 15pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  box-shadow: 0 2px 4px var(--doc-sombra);
+}
+.oficio-linhas { display: grid; gap: 5mm; margin-top: 4mm; font-size: 15pt; font-weight: 700; }
+.oficio-barra { width: 115mm; height: 8mm; margin: 14mm auto 0; background: var(--doc-azul); box-shadow: 3px 4px 4px var(--doc-sombra); }
+
+/* Os botões de baixar e imprimir, lado a lado. */
+.oficio-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Impressão: só as folhas, uma por página A4, com as cores do documento (o navegador tira os fundos sem isto).
+   A página do ofício não tem margem: a folha ocupa a página inteira e traz as próprias margens (os 15 mm).
+   Sem margem na página, o navegador não tem onde escrever a data, o título e o endereço do site
+   (os "cabeçalhos e rodapés" da janela de impressão), que estragariam o documento. */
+@media print {
+  @page { size: A4 portrait; }
+  @page oficio { margin: 0; }
+  .oficio-controles { display: none; }
+  .folhas { overflow: visible; padding: 0; }
+  .folha { page: oficio; min-height: 0; margin: 0; border: 0; box-shadow: none; break-after: page; }
+  .folha:last-child { break-after: auto; }
+  .folha table, .folha .oficio-semana tbody td { break-inside: avoid; }
+  .oficio-faixa, .oficio-barra, .folha .oficio-titulo, .folha .oficio-numero, .folha .oficio-calendario td.folga {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

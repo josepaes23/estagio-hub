@@ -1,11 +1,21 @@
 // Aba "Relações de alunos": o documento de cada preceptor, com os alunos de todos os grupos dele no semestre.
 // À esquerda, a lista de preceptores do módulo; à direita, a relação do preceptor escolhido.
-import { estado, aplicar } from '../estado.js';
+import { estado, aplicar, dadosNaTela } from '../estado.js';
 import {
-  porId, rotuloSlot, preceptoresDoModulo, relacaoPreceptor, relacoesDo, statusRelacao, emitirRelacao,
+  porId, rotuloSlot, preceptoresDoModulo, relacaoPreceptor, relacoesDo, statusRelacao, emitirRelacao, semestreDe,
+  temVariosPeriodos, periodoDoModulo,
 } from '../dominio/index.js';
-import { nomeDoPreceptor, descreverTroca, opcoesDeModulo } from '../componentes.js';
-import { escapar, formatarData, formatarDataHora, agora } from '../util.js';
+import { nomeDoPreceptor, descreverTroca, opcoesDeModulo, linhasDaInstituicao } from '../componentes.js';
+import { escapar, formatarData, formatarDataHora, agora, romano } from '../util.js';
+
+// Semestre da relação ("2026.2"): o que estiver nos dados ou, se não houver, o das datas dos rodízios.
+// Fica fora da relação do domínio para não mudar a assinatura das relações já emitidas.
+const semestreDaRelacao = (relacao) => relacao.semestre || (relacao.inicio ? semestreDe(relacao.inicio) : '');
+
+// Período da relação ("9º período"): o que estiver nos dados ou, com vários períodos, o do módulo do preceptor.
+// Também fica fora da relação do domínio, pelo mesmo motivo.
+const periodoDaRelacao = (dados, relacao, preceptor) => relacao.periodo
+  || (temVariosPeriodos(dados) ? periodoDoModulo(dados, preceptor.moduloId)?.nome : '') || '';
 
 // Como cada situação aparece na lista de preceptores.
 const SITUACOES = {
@@ -15,17 +25,21 @@ const SITUACOES = {
 };
 
 export function telaRelacoes() {
-  const { dados, ui } = estado;
-  const lista = preceptoresDoModulo(dados, ui.moduloDasRelacoes)
+  const { ui } = estado;
+  const dados = dadosNaTela(); // só o período escolhido
+  // Um módulo de outro período (que não está na lista) vale como o primeiro do período.
+  const moduloId = porId(dados.modulos, ui.moduloDasRelacoes) ? ui.moduloDasRelacoes : dados.modulos[0].id;
+  const lista = preceptoresDoModulo(dados, moduloId)
     .filter((p) => statusRelacao(dados, p.id) !== 'sem_grupos');
   const escolhidoId = preceptorEscolhido(dados, ui, lista);
   const escolhido = escolhidoId && porId(dados.preceptores, escolhidoId);
   return `
+    <section class="secao relacoes-titulo"><h2>Relações de alunos</h2></section>
     <div class="duas-colunas">
       <section class="secao">
         <div class="campo-inline">
           <label for="filtro-rel">Módulo</label>
-          <select id="filtro-rel" data-mudar="filtrar-relacoes">${opcoesDeModulo(dados, ui.moduloDasRelacoes)}</select>
+          <select id="filtro-rel" data-mudar="filtrar-relacoes">${opcoesDeModulo(dados, moduloId)}</select>
         </div>
         <ul class="lista-lateral">${lista.map((p) => itemDaLista(dados, p, escolhidoId)).join('')}</ul>
       </section>
@@ -60,8 +74,9 @@ function relacaoDoPreceptor(dados, preceptor) {
     ${mudancasDesdeAUltimaEmissao(dados, preceptor)}
     <article class="doc" aria-label="Relação de alunos por grupo">
       <header class="doc-cab">
-        <p>Coordenação de Estágio · Coordenação de Medicina</p>
+        ${linhasDaInstituicao(relacao.curso)}
         <h3>Relação de alunos por grupo</h3>
+        <p>${escapar([periodoDaRelacao(dados, relacao, preceptor), 'Internato', semestreDaRelacao(relacao)].filter(Boolean).join(' · '))}</p>
       </header>
       <dl class="doc-ficha">${fichaDaRelacao(relacao)}</dl>
       ${relacao.grupos.map((grupo) => tabelaDoGrupo(grupo)).join('')}
@@ -120,9 +135,11 @@ function fichaDaRelacao(relacao) {
     ['Disciplina', relacao.modulo],
     ['Unidade concedente', `${relacao.unidade}, ${relacao.municipio}`],
     ['Setor', relacao.setor],
+    // Só para quem atende fora da unidade principal em algum turno.
+    ...(relacao.outrosLocais ? [['Outros locais', relacao.outrosLocais]] : []),
     // Período e semestre só aparecem se existirem nos dados (o exemplo não tem mais esses campos).
     ['Curso', [relacao.curso, relacao.periodo].filter(Boolean).join(', ')],
-    ['Semestre', relacao.semestre || '—'],
+    ['Semestre', semestreDaRelacao(relacao) || '—'],
     ['Data inicial e final', periodo],
     ['Nº de grupos', relacao.totalGrupos],
     ['Nº de alunos', relacao.totalAlunos],
@@ -146,7 +163,7 @@ function tabelaDoGrupo(grupo) {
   return `
     <section class="doc-grupo">
       <h4>Grupo ${escapar(grupo.grupo)}</h4>
-      <p>${escapar(formatarData(grupo.inicio))} a ${escapar(formatarData(grupo.fim))} · ${escapar(grupo.dias)}</p>
+      <p>Rodízio ${romano(grupo.rodizio)} · ${escapar(formatarData(grupo.inicio))} a ${escapar(formatarData(grupo.fim))} · ${escapar(grupo.dias)}</p>
       <table>
         <thead><tr><th class="num">Nº</th><th>Nome completo</th><th>R.A.</th></tr></thead>
         <tbody>${linhas}</tbody>

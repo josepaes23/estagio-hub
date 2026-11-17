@@ -3,9 +3,12 @@
 // 'erro' é um problema que precisa ser resolvido (choque de horário, aluno sem escala, rotação errada);
 // 'aviso' pede revisão.
 import { porId } from './comum.js';
-import { rotuloSlot } from './calendario.js';
-import { gruposDaTurma } from './turmas.js';
-import { turmaNoModulo, validarRotacao } from './rotacao.js';
+import { rotuloSlot, diaDaSemana, diaEMes, DIAS, TURNOS, horarioCombinaComTurno } from './calendario.js';
+import { feriadosDe } from './feriados.js';
+import { gruposDaTurma, alunosDoGrupo, turmaDoGrupo, ALUNOS_POR_GRUPO } from './turmas.js';
+import { turmaNoModulo, moduloDaTurma, validarRotacao, conferirSemanas } from './rotacao.js';
+import { atividadesDe, atividadesNoTurno, avisoDeHorario } from './atividades.js';
+import { areasDoModulo, areaDoGrupo } from './areas.js';
 import { camposFaltando } from './preceptores.js';
 import { alocacoesDoGrupo, cargaGrupo } from './escalas.js';
 import { statusRelacao } from './relacoes.js';
@@ -38,6 +41,39 @@ export const preceptoresOciosos = (dados, rodizioId) =>
 export const alunosSemEscala = (dados, rodizioId) =>
   dados.alunos.filter((a) => !a.grupoId || !alocacoesDoGrupo(dados, rodizioId, a.grupoId).length);
 
+// Feriados do rodízio que caem em dia de semana com turno de grupo: quantos turnos e quantos grupos.
+// Só avisa; a conta de horas não desconta feriados (a coordenação ainda vai decidir se a meta já desconta).
+export function turnosEmFeriado(dados, rodizioId, feriados = feriadosDe(dados)) {
+  const rodizio = porId(dados.rodizios, rodizioId);
+  return feriados
+    .filter((feriado) => rodizio.inicio <= feriado.data && feriado.data <= rodizio.fim && diaDaSemana(feriado.data))
+    .map((feriado) => {
+      const dia = diaDaSemana(feriado.data);
+      const turnos = dados.alocacoes.filter((a) => a.rodizioId === rodizioId && a.slot.startsWith(`${dia}-`));
+      return { feriado, dia, turnos: turnos.length, grupos: new Set(turnos.map((a) => a.grupoId)).size };
+    })
+    .filter((item) => item.turnos > 0);
+}
+
+// Horários que não combinam com o turno (a manhã começa antes do meio-dia; a tarde, ao meio-dia ou depois):
+// o da manhã e o da tarde de cada módulo, e o horário próprio de cada atividade fixa. Só avisa.
+export function conferirHorarios(dados) {
+  const avisos = [];
+  dados.modulos.forEach((modulo) => {
+    TURNOS.forEach((turno) => {
+      const horario = modulo.horarios && modulo.horarios[turno.id];
+      if (horarioCombinaComTurno(horario, turno.id) !== false) return;
+      const outroTurno = turno.id === 'm' ? 'tarde' : 'manhã';
+      avisos.push(`Em ${modulo.nome}, o horário da ${turno.apelido} é ${horario}, que é horário de ${outroTurno}.`);
+    });
+  });
+  atividadesDe(dados).forEach((atividade) => {
+    const aviso = avisoDeHorario(atividade);
+    if (aviso) avisos.push(aviso);
+  });
+  return avisos;
+}
+
 export function pendencias(dados, rodizioId) {
   const nomeDe = (preceptorId) => porId(dados.preceptores, preceptorId).nome;
   const turnoNaEscala = (preceptorId, slot) => ({
@@ -49,7 +85,7 @@ export function pendencias(dados, rodizioId) {
   });
   const lista = [];
 
-  validarRotacao(dados).forEach((texto) => {
+  [...validarRotacao(dados), ...conferirSemanas(dados)].forEach((texto) => {
     lista.push({ nivel: 'erro', texto, alvo: { aba: 'cadastros', sub: 'periodo' } });
   });
 
@@ -62,6 +98,19 @@ export function pendencias(dados, rodizioId) {
     });
   });
 
+  // Grupo com preceptor num turno reservado para uma atividade fixa do módulo dele (a atividade foi
+  // criada depois da escala pronta, por exemplo): o grupo não pode estar nos dois lugares.
+  dados.alocacoes.filter((a) => a.rodizioId === rodizioId).forEach((a) => {
+    const moduloDoGrupo = moduloDaTurma(dados, rodizioId, turmaDoGrupo(dados, a.grupoId));
+    atividadesNoTurno(dados, moduloDoGrupo, a.slot).forEach((atividade) => {
+      lista.push({
+        nivel: 'erro',
+        texto: `O grupo ${a.grupoId} está com ${nomeDe(a.preceptorId)} no horário de ${atividade.nome} (${rotuloSlot(a.slot)}).`,
+        alvo: turnoNaEscala(a.preceptorId, a.slot),
+      });
+    });
+  });
+
   const semEscala = alunosSemEscala(dados, rodizioId);
   if (semEscala.length) {
     const quantos = semEscala.length === 1 ? '1 aluno está' : `${semEscala.length} alunos estão`;
@@ -71,6 +120,17 @@ export function pendencias(dados, rodizioId) {
       alvo: { aba: 'cadastros', sub: 'turmas', turmaId: semEscala[0].turmaId },
     });
   }
+
+  // Grupo acima do tamanho de costume: é permitido em caso especial, mas fica à vista no painel.
+  dados.grupos.forEach((grupo) => {
+    const quantos = alunosDoGrupo(dados, grupo.id).length;
+    if (quantos <= ALUNOS_POR_GRUPO) return;
+    lista.push({
+      nivel: 'aviso',
+      texto: `O grupo ${grupo.id} está com ${quantos} alunos, acima dos ${ALUNOS_POR_GRUPO} de costume (caso especial).`,
+      alvo: { aba: 'cadastros', sub: 'turmas', turmaId: grupo.turmaId },
+    });
+  });
 
   foraDoHorario(dados, rodizioId).forEach((a) => {
     lista.push({
@@ -88,10 +148,41 @@ export function pendencias(dados, rodizioId) {
       if (carga.falta <= 0) return;
       lista.push({
         nivel: 'aviso',
-        texto: `O grupo ${grupo.id} fecha ${carga.total} h de ${carga.meta} h em ${modulo.nome} (faltam ${carga.falta} h).`,
+        texto: `O grupo ${grupo.id} fecha ${carga.total} h de ${carga.meta} h práticas em ${modulo.nome} (faltam ${carga.falta} h).`,
         alvo: { aba: 'escalas', rodizioId, moduloId: modulo.id },
       });
     });
+  });
+
+  // Com a carga pelo calendário, os turnos em feriado já ficam fora da conta; sem ela, pede para conferir a meta.
+  const sobreAMeta = dados.cargaPeloCalendario
+    ? 'Esses turnos já estão fora da carga horária.'
+    : 'Confira se a meta de horas já desconta o feriado.';
+  // Módulo com áreas (Eletivo): todo grupo da turma precisa de uma área, que vai no título do ofício.
+  dados.modulos.filter((modulo) => areasDoModulo(modulo).length).forEach((modulo) => {
+    const turmaId = turmaNoModulo(dados, rodizioId, modulo.id);
+    if (!turmaId) return;
+    gruposDaTurma(dados, turmaId).filter((grupo) => !areaDoGrupo(dados, modulo.id, grupo.id)).forEach((grupo) => {
+      lista.push({
+        nivel: 'aviso',
+        texto: `O grupo ${grupo.id} está no ${modulo.nome} sem área escolhida.`,
+        alvo: { aba: 'escalas', rodizioId, moduloId: modulo.id },
+      });
+    });
+  });
+
+  turnosEmFeriado(dados, rodizioId).forEach(({ feriado, dia, turnos, grupos }) => {
+    const abreviado = DIAS.find((d) => d.id === dia).abreviado.toLowerCase();
+    lista.push({
+      nivel: 'aviso',
+      texto: `${feriado.nome} (${abreviado} ${diaEMes(feriado.data)}): ${turnos} turnos com grupo nesse dia, de ${grupos} grupos. `
+        + sobreAMeta,
+      alvo: { aba: 'escalas', rodizioId },
+    });
+  });
+
+  conferirHorarios(dados).forEach((texto) => {
+    lista.push({ nivel: 'aviso', texto, alvo: { aba: 'cadastros', sub: 'periodo' } });
   });
 
   dados.preceptores.forEach((preceptor) => {

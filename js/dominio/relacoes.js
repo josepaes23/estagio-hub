@@ -3,8 +3,10 @@
 // (veja resumo() em comum.js). Se a escala muda depois, a assinatura deixa de bater e a relação
 // aparece como desatualizada.
 import { porId, porNome, copiar, resumo } from './comum.js';
-import { TURNOS, descreverDias } from './calendario.js';
+import { TURNOS, SLOTS, descreverDias, rotuloSlot } from './calendario.js';
 import { alunosDoGrupoNoRodizio } from './turmas.js';
+import { locaisQueValem } from './preceptores.js';
+import { vezesNoRodizio } from './escalas.js';
 
 export function relacaoPreceptor(dados, preceptorId) {
   const preceptor = porId(dados.preceptores, preceptorId);
@@ -36,7 +38,26 @@ export function relacaoPreceptor(dados, preceptorId) {
     cargaIndividual: horas.length ? { min: Math.min(...horas), max: Math.max(...horas) } : null,
     cargaTotal: horas.reduce((total, h) => total + h, 0),
     semanas: rodiziosComGrupo.reduce((total, r) => total + r.semanas, 0),
+    // Por último e só quando existe (sem locais próprios fica undefined e some do texto da assinatura),
+    // para as relações já emitidas não mudarem de situação.
+    outrosLocais: descreverOutrosLocais(dados, preceptor),
   };
+}
+
+// Os turnos em que o preceptor atende fora da unidade principal, agrupados por local:
+// "Socorrinho II · Urgência (Seg manhã, Seg tarde)". Sem nenhum, undefined.
+function descreverOutrosLocais(dados, preceptor) {
+  const locais = locaisQueValem(preceptor);
+  if (!locais) return undefined;
+  const turnosPorLocal = new Map();
+  SLOTS.filter((slot) => locais[slot]).forEach((slot) => {
+    const { unidadeId, setor } = locais[slot];
+    const unidade = porId(dados.unidades, unidadeId);
+    const local = `${unidade ? unidade.nome : 'Unidade não encontrada'} · ${setor}`;
+    if (!turnosPorLocal.has(local)) turnosPorLocal.set(local, []);
+    turnosPorLocal.get(local).push(rotuloSlot(slot));
+  });
+  return [...turnosPorLocal].map(([local, turnos]) => `${local} (${turnos.join(', ')})`).join('; ');
 }
 
 // Os grupos que o preceptor tem num rodízio, cada um com seus dias, horas e alunos.
@@ -56,7 +77,8 @@ function gruposNoRodizio(dados, preceptor, modulo, rodizio) {
         inicio: rodizio.inicio,
         fim: rodizio.fim,
         dias: descreverDias(turnos),
-        horas: turnos.length * modulo.horasTurno * rodizio.semanas,
+        // turnos × horas do turno × semanas (com a opção cargaPeloCalendario, os dias de verdade, sem os feriados)
+        horas: turnos.reduce((soma, slot) => soma + vezesNoRodizio(dados, rodizio, slot), 0) * modulo.horasTurno,
         alunos: alunosDoGrupoNoRodizio(dados, grupo.id, rodizio.id)
           .sort(porNome)
           .map((aluno) => ({ nome: aluno.nome, matricula: aluno.matricula, cpf: aluno.cpf })),
@@ -99,13 +121,20 @@ export function atualizarAssinaturas(dados) {
   return { ok: true, dados: novosDados, alteradas: antigas };
 }
 
-export function emitirRelacao(dados, preceptorId, quando) {
+export const emitirRelacao = (dados, preceptorId, quando) => emitirRelacoes(dados, [preceptorId], quando);
+
+// Emite a relação de vários preceptores de uma vez, com uma cópia só dos dados (o exemplo emite a de todos ao abrir).
+// Cada emissão é a próxima versão daquele preceptor. A assinatura não depende das relações já emitidas.
+export function emitirRelacoes(dados, preceptorIds, quando) {
+  if (preceptorIds.some((id) => !porId(dados.preceptores, id))) return { ok: false, dados, motivo: 'Esse preceptor não está no cadastro.' };
   const novosDados = copiar(dados);
-  novosDados.relacoes.push({
-    preceptorId,
-    versao: relacoesDo(dados, preceptorId).length + 1,
-    quando,
-    assinatura: assinatura(dados, preceptorId),
+  preceptorIds.forEach((preceptorId) => {
+    novosDados.relacoes.push({
+      preceptorId,
+      versao: relacoesDo(novosDados, preceptorId).length + 1,
+      quando,
+      assinatura: assinatura(dados, preceptorId),
+    });
   });
   return { ok: true, dados: novosDados };
 }

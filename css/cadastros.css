@@ -20,6 +20,11 @@
 .grade-horario th, .grade-horario td { padding: 6px 12px; text-align: center; border-bottom: 1px solid var(--line); }
 .grade-horario tbody th { text-align: left; font-weight: 600; font-size: 14px; }
 .grade-horario tr:last-child > * { border-bottom: 0; }
+/* Celular estreito: menos espaço dos lados de cada célula. Com o espaço normal, a grade fica mais larga que a
+   gaveta, e a ficha inteira (todos os campos) rola para o lado. */
+@media (max-width: 400px) {
+  .grade-horario th, .grade-horario td { padding-left: 7px; padding-right: 7px; }
+}
 .marca { display: grid; place-items: center; cursor: pointer; }
 .marca input { width: 18px; height: 18px; accent-color: var(--accent); }
 
@@ -71,7 +76,33 @@
 .aluno { display: grid; min-width: 0; }
 .membros select { font-size: 13px; padding: 3px 6px; flex: none; }
 
-/* Formulário de aluno novo. */
-.form-aluno { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-.form-aluno .campo { flex: 1; min-width: 160px; }
-.form-aluno .campo:first-child { flex: 2; min-width: 240px; }
+/* Feriados e atividades fixas (Período): o texto não quebra linha; no celular a tabela rola para o lado. */
+.tabela-feriados th, .tabela-feriados td, .tabela-atividades th, .tabela-atividades td { white-space: nowrap; }
+
+/* Formulários em linha: cadastrar aluno (Turmas), adicionar feriado, atividade fixa e área (Período). */
+.form-aluno, .form-feriado, .form-atividade, .form-area { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.form-aluno .campo, .form-feriado .campo, .form-atividade .campo, .form-area .campo { flex: 1; min-width: 160px; }
+.form-aluno .campo:first-child, .form-feriado .campo:first-child, .form-atividade .campo:first-child, .form-area .campo:first-child { flex: 2; min-width: 240px; }
+.form-atividade .radios { flex-basis: 100%; }
+
+/* Áreas de um módulo (Período): uma por linha, com o "Remover" ao lado. */
+.lista-areas { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.lista-areas li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+
+/* Ficha do preceptor: local de cada turno (só quando ele atende em mais de um lugar).
+   Uma linha por turno: o turno, a unidade e o setor. No celular, o turno fica em cima. */
+.lista-locais { display: grid; gap: 8px; }
+.local-turno {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.local-turno .turno-nome { color: var(--muted); }
+.local-turno .erro-campo { grid-column: 2 / -1; }
+.local-turno.com-erro select { border-color: var(--erro); }
+@media (max-width: 560px) {
+  .local-turno { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .local-turno .turno-nome, .local-turno .erro-campo { grid-column: 1 / -1; }
+}

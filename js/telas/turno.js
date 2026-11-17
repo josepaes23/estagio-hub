@@ -3,7 +3,7 @@
 import { estado, aplicar } from '../estado.js';
 import {
   porId, rotuloSlot, horarioDoSlot, alunosDoGrupo, numeroEscala,
-  alocacaoEm, avaliarGrupo, gruposParaSlot, preceptoresLivres, definirGrupo, trocarPreceptor,
+  alocacaoEm, avaliarGrupo, gruposParaSlot, preceptoresLivres, definirGrupo, trocarPreceptor, localDoTurno,
 } from '../dominio/index.js';
 import { gaveta, caixaDeAviso, nomeDoPreceptor, grupoOuLivre } from '../componentes.js';
 import { escapar, agora } from '../util.js';
@@ -14,14 +14,14 @@ export function gavetaDoTurno() {
   const rodizio = porId(dados.rodizios, ui.rodizioId);
   const preceptor = porId(dados.preceptores, preceptorId);
   const modulo = porId(dados.modulos, preceptor.moduloId);
-  const unidade = porId(dados.unidades, preceptor.unidadeId);
+  const local = localDoTurno(dados, preceptor, slot); // onde ele atende neste turno (pode não ser a unidade principal)
   const alocacao = alocacaoEm(dados, rodizio.id, preceptor.id, slot);
   const turno = { dados, rodizio, modulo, preceptor, slot, alocacao };
 
   return gaveta({
     sobretitulo: `Escala ${numeroEscala(dados, rodizio.id, modulo.id)} · ${escapar(modulo.nome)} · Rodízio ${rodizio.ordem}`,
     titulo: escapar(preceptor.nome),
-    subtitulo: `${rotuloSlot(slot)}, ${escapar(horarioDoSlot(modulo, slot))} · ${escapar(unidade.nome)} · ${escapar(preceptor.setor)}`,
+    subtitulo: `${rotuloSlot(slot)}, ${escapar(horarioDoSlot(modulo, slot))} · ${escapar(local.unidade.nome)} · ${escapar(local.setor)}`,
     conteudo: `
       ${ui.aviso && ui.aviso.naGaveta ? caixaDeAviso(ui.aviso, 'alert') : ''}
       ${problemasDoGrupoAtual(turno)}
@@ -48,12 +48,13 @@ function secaoEscolherGrupo({ dados, rodizio, preceptor, slot, alocacao }) {
       : '';
     const botao = estaNoTurno
       ? '<span class="atual">Neste turno</span>'
-      : `<button type="button" class="btn sec pequeno" data-acao="colocar-grupo" data-grupo="${escapar(grupo.id)}" ${bloqueado ? 'disabled' : ''}>Colocar</button>`;
+      : `<button type="button" class="btn sec pequeno" data-acao="colocar-grupo" data-grupo="${escapar(grupo.id)}"
+          aria-label="Colocar o grupo ${escapar(grupo.id)}" ${bloqueado ? 'disabled' : ''}>Colocar</button>`;
     return `
       <li class="${bloqueado && !estaNoTurno ? 'bloqueado' : ''}">
         <div class="opcao-info">
           <b>Grupo ${escapar(grupo.id)}</b>
-          <span class="mudo">${alunosDoGrupo(dados, grupo.id).length} alunos · ${carga.total} h de ${carga.meta} h no rodízio</span>
+          <span class="mudo">${alunosDoGrupo(dados, grupo.id).length} alunos · ${carga.total} h no rodízio (meta: ${carga.meta} h práticas)</span>
           ${motivo}
         </div>
         ${botao}
@@ -75,11 +76,12 @@ function secaoEscolherGrupo({ dados, rodizio, preceptor, slot, alocacao }) {
 function secaoPassarGrupo({ dados, rodizio, modulo, preceptor, slot, alocacao }) {
   const livres = preceptoresLivres(dados, rodizio.id, modulo.id, slot).filter((p) => p.id !== preceptor.id);
   const itens = livres.map((outro) => {
-    const unidade = porId(dados.unidades, outro.unidadeId);
+    const local = localDoTurno(dados, outro, slot); // onde o outro preceptor atende neste mesmo turno
     return `
       <li>
-        <div class="opcao-info"><b>${escapar(outro.nome)}</b><span class="mudo">${escapar(unidade.nome)} · ${escapar(outro.setor)}</span></div>
-        <button type="button" class="btn sec pequeno" data-acao="passar-grupo" data-preceptor="${escapar(outro.id)}">Passar</button>
+        <div class="opcao-info"><b>${escapar(outro.nome)}</b><span class="mudo">${escapar(local.unidade.nome)} · ${escapar(local.setor)}</span></div>
+        <button type="button" class="btn sec pequeno" data-acao="passar-grupo" data-preceptor="${escapar(outro.id)}"
+          aria-label="Passar o grupo ${escapar(alocacao.grupoId)} para ${escapar(outro.nome)}">Passar</button>
       </li>`;
   }).join('');
 

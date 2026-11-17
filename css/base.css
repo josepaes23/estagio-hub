@@ -1,7 +1,10 @@
-/* Estilos gerais: cores, texto, cabeçalho, botões, tabelas, formulários e gavetas.
+/* Estilos gerais: cores, texto, cabeçalho, botões, tabelas, documentos para imprimir, formulários e gavetas.
    O visual é de ferramenta de trabalho, parecido com uma planilha bem arrumada: uma fonte só,
    o azul institucional da CEUMA como única cor de destaque e o fio vermelho da marca sob o cabeçalho.
    Cor de estado só onde há problema: vermelho para erro, âmbar para aviso.
+   As cores da marca foram medidas na logo do CEUMA: azul #024282, vermelho das faixas #ec1d26 e,
+   no modo escuro, o azul-marinho da versão branca da logo (#02304b). O dourado das folhas não entra:
+   parece com o âmbar de aviso e não tem contraste para texto.
    Os estilos de cada aba ficam em painel.css, escalas.css, cadastros.css e relacoes.css. */
 
 
@@ -15,10 +18,11 @@
   --muted: #5d6779;         /* texto secundário */
   --line: #dde2ea;          /* linhas e bordas */
   --line-strong: #c6cdd8;
-  --accent: #1b4b9b;        /* azul CEUMA */
+  --borda-campo: #7d8698;   /* borda das caixas de texto e listas: 3:1 sobre o campo e sobre a página */
+  --accent: #024282;        /* azul da logo do CEUMA */
   --accent-fg: #ffffff;     /* texto em cima do azul */
-  --accent-soft: #e8eef8;
-  --brand-red: #d2202f;     /* fio vermelho sob o cabeçalho */
+  --accent-soft: #e5edf6;
+  --brand-red: #ec1d26;     /* vermelho das faixas da logo: fio sob o cabeçalho */
   --erro: #b3261e;
   --erro-soft: #fcebea;
   --aviso: #8a5300;
@@ -28,56 +32,72 @@
   --shadow: 0 16px 48px rgba(20, 30, 50, .18);
   --fundo-gaveta: rgba(15, 22, 35, .38);   /* película que escurece a página atrás da gaveta */
   --f-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
+
+  /* Ofícios (css/oficios.css): as cores do documento da coordenação. São as mesmas no modo escuro, de propósito:
+     o ofício aparece como uma folha impressa (papel branco, tinta preta). O vermelho das folgas é do documento
+     deles; na interface, vermelho continua só para erro. */
+  --doc-papel: #ffffff;
+  --doc-tinta: #000000;
+  --doc-linha: #333333;       /* bordas das tabelas */
+  --doc-azul-claro: #8ed0ea;  /* fundo do título do módulo e da célula "ESCALA" */
+  --doc-azul: #12b5ea;        /* faixa e barra da capa */
+  --doc-folga: #ff0000;       /* sábados, domingos e feriados na faixa do calendário */
+  --doc-sombra: rgba(0, 0, 0, .3); /* sombra da faixa e da barra da capa */
 }
 
-/* Modo escuro: segue o sistema do computador, a não ser que a página force
-   data-theme="light". Com data-theme="dark" no <html>, fica escuro sempre. */
-@media (prefers-color-scheme: dark) {
+/* Modo escuro, em azul-marinho como a versão branca da logo. Segue o sistema do computador,
+   a não ser que a pessoa escolha no botão sol/lua: data-theme="light" ou "dark" no <html>.
+   Vale só na tela ("screen"): no papel, sempre as cores do modo claro. */
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #10141b;
-    --surface: #171c25;
-    --sunk: #1e2530;
-    --fg: #e4e8ef;
-    --muted: #9aa4b5;
-    --line: #2a3240;
-    --line-strong: #3a4454;
-    --accent: #8fb0ee;
-    --accent-fg: #0d1b36;
-    --accent-soft: #1d2a44;
-    --brand-red: #e2414f;
+    --bg: #021827;
+    --surface: #062437;
+    --sunk: #0a2d44;
+    --fg: #e3ebf2;
+    --muted: #9fb3c6;
+    --line: #163a55;
+    --line-strong: #24506f;
+    --borda-campo: #6a87a3;
+    --accent: #8dbdf0;
+    --accent-fg: #02213a;
+    --accent-soft: #0f3a5c;
+    --brand-red: #ef4a52;
     --erro: #ff9b93;
-    --erro-soft: #3a1f1e;
+    --erro-soft: #3d1f26;
     --aviso: #f2c271;
-    --aviso-soft: #35290f;
+    --aviso-soft: #352a10;
     --ok: #86d3a0;
-    --ok-soft: #173022;
+    --ok-soft: #10321f;
     --shadow: 0 16px 48px rgba(0, 0, 0, .55);
     --fundo-gaveta: rgba(0, 0, 0, .55);
     color-scheme: dark;
   }
 }
 
-:root[data-theme="dark"] {
-  --bg: #10141b;
-  --surface: #171c25;
-  --sunk: #1e2530;
-  --fg: #e4e8ef;
-  --muted: #9aa4b5;
-  --line: #2a3240;
-  --line-strong: #3a4454;
-  --accent: #8fb0ee;
-  --accent-fg: #0d1b36;
-  --accent-soft: #1d2a44;
-  --brand-red: #e2414f;
-  --erro: #ff9b93;
-  --erro-soft: #3a1f1e;
-  --aviso: #f2c271;
-  --aviso-soft: #35290f;
-  --ok: #86d3a0;
-  --ok-soft: #173022;
-  --shadow: 0 16px 48px rgba(0, 0, 0, .55);
-  --fundo-gaveta: rgba(0, 0, 0, .55);
-  color-scheme: dark;
+@media screen {
+  :root[data-theme="dark"] {
+    --bg: #021827;
+    --surface: #062437;
+    --sunk: #0a2d44;
+    --fg: #e3ebf2;
+    --muted: #9fb3c6;
+    --line: #163a55;
+    --line-strong: #24506f;
+    --borda-campo: #6a87a3;
+    --accent: #8dbdf0;
+    --accent-fg: #02213a;
+    --accent-soft: #0f3a5c;
+    --brand-red: #ef4a52;
+    --erro: #ff9b93;
+    --erro-soft: #3d1f26;
+    --aviso: #f2c271;
+    --aviso-soft: #352a10;
+    --ok: #86d3a0;
+    --ok-soft: #10321f;
+    --shadow: 0 16px 48px rgba(0, 0, 0, .55);
+    --fundo-gaveta: rgba(0, 0, 0, .55);
+    color-scheme: dark;
+  }
 }
 
 
@@ -128,7 +148,7 @@ button, select, input { font: inherit; color: inherit; }
 .txt-aviso { color: var(--aviso); }
 .dica { font-size: 14px; color: var(--muted); max-width: 75ch; }
 
-/* Linha menor embaixo de um nome (CRM, matrícula, unidade...). */
+/* Linha menor embaixo de um nome (CRM, R.A., unidade...). */
 .sub {
   display: block;
   font-size: 13px;
@@ -158,8 +178,8 @@ button, select, input { font: inherit; color: inherit; }
   box-shadow: inset 0 -3px 0 var(--brand-red);
 }
 
-/* Mesma largura máxima e margens laterais para cabeçalho, abas e conteúdo. */
-.topo-in, .abas, main {
+/* Mesma largura máxima e margens laterais para cabeçalho, abas, mensagem e conteúdo. */
+.topo-in, .abas, .aviso-topo, main {
   max-width: 1280px;
   margin: 0 auto;
   padding-left: max(20px, env(safe-area-inset-left, 0px));
@@ -174,13 +194,56 @@ button, select, input { font: inherit; color: inherit; }
   padding-block: 14px 4px;
 }
 .topo-in p { color: var(--muted); font-size: 14px; }
+
+/* Logo do CEUMA (pasta img/): a colorida no modo claro e a branca no modo escuro, uma de cada vez. */
+.logo { height: 36px; width: auto; align-self: center; }
+.logo-branca { display: none; }
+/* Em celular bem estreito, logo e espaços menores, para logo, título e botão sol/lua caberem numa linha. */
+@media (max-width: 359px) {
+  .logo { height: 28px; }
+  .topo-in { column-gap: 12px; }
+}
+@media (max-width: 319px) {
+  .topo-in h1 { font-size: 17px; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo-colorida { display: none; }
+  :root:not([data-theme="light"]) .logo-branca { display: inline; }
+}
+@media screen {
+  :root[data-theme="dark"] .logo-colorida { display: none; }
+  :root[data-theme="dark"] .logo-branca { display: inline; }
+}
 .topo-in .nota { margin-left: auto; font-size: 13px; }
 
+/* Botão sol/lua, no canto do topo: troca entre o modo claro e o escuro. */
+.botao-tema {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  align-self: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.botao-tema:hover { color: var(--accent); border-color: var(--accent); }
+/* No celular, o botão sobe para a linha do título, à direita, em vez de ocupar uma linha só para ele.
+   Depois dele, uma quebra de linha (o ::after, com largura total) leva o curso e a nota para a linha de baixo. */
+@media (max-width: 560px) {
+  .topo-in .botao-tema { order: 1; margin-left: auto; }
+  .topo-in::after { content: ''; order: 1; flex-basis: 100%; }
+  .topo-in p { order: 2; }
+}
+
+/* No celular, a aba que não cabe desce para uma segunda linha: todas ficam à vista, sem rolagem escondida. */
 .abas {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
   padding-bottom: 3px;
 }
 .abas button {
@@ -195,8 +258,10 @@ button, select, input { font: inherit; color: inherit; }
   gap: 6px;
   align-items: center;
 }
-.abas button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.abas button[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .abas button:hover { color: var(--fg); }
+/* O contorno de foco é desenhado por dentro do botão, para não encostar na aba do lado nem na linha de baixo. */
+.abas button:focus-visible { outline-offset: -2px; }
 
 /* Bolinha vermelha com o número de erros, na aba Painel. */
 .contador {
@@ -215,6 +280,9 @@ button, select, input { font: inherit; color: inherit; }
 /* Conteúdo -------------------------------------------------------------- */
 
 main { padding-block: 28px 64px; display: grid; gap: 32px; }
+/* Ao fechar a mensagem do topo, o foco vai para o começo do conteúdo (main). Ele não é um botão, então não
+   ganha contorno; o próximo Tab já mostra o contorno no primeiro botão ou campo do conteúdo. */
+main:focus { outline: none; }
 #conteudo { display: grid; gap: 32px; min-width: 0; }
 .secao { display: grid; gap: 12px; min-width: 0; }
 
@@ -271,26 +339,32 @@ main { padding-block: 28px 64px; display: grid; gap: 32px; }
 
 /* Seletor: fileira de botões com um marcado (rodízio, módulo, turma...) -- */
 
+/* Os botões ficam encostados; o espaço de 1px entre eles deixa ver o fundo cor de linha, e esse espaço vira
+   o separador, também entre linhas quando o seletor quebra no celular. Ao quebrar, os botões crescem até
+   encher cada linha. Numa grade, o seletor não estica: fica do tamanho dos botões. */
 .segmentos {
   display: inline-flex;
   flex-wrap: wrap;
+  justify-self: start;
+  gap: 1px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--line);
   max-width: 100%;
 }
 .segmentos button {
+  flex: 1 1 auto;
   border: 0;
-  border-right: 1px solid var(--line);
-  background: none;
+  background: var(--surface);
   padding: 6px 14px;
   cursor: pointer;
   color: var(--muted);
 }
-.segmentos button:last-child { border-right: 0; }
 .segmentos button span { font-size: 13px; margin-left: 4px; }
 .segmentos button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+/* O seletor corta o que passa da borda (overflow: hidden): o contorno de foco é desenhado por dentro. */
+.segmentos button:focus-visible { outline-offset: -2px; }
 
 
 /* Mensagens: ok (verde), aviso (âmbar) e erro (vermelho) ----------------- */
@@ -305,11 +379,20 @@ main { padding-block: 28px 64px; display: grid; gap: 32px; }
 .aviso.aviso { border-left-color: var(--aviso); background: var(--aviso-soft); }
 .aviso.erro { border-left-color: var(--erro); background: var(--erro-soft); }
 
+/* Mensagem da última ação, dentro do cabeçalho fixo, abaixo das abas: fica à vista mesmo com a página rolada.
+   Sem mensagem, o espaço some. O respiro de baixo afasta a caixa do fio vermelho do cabeçalho. */
+.aviso-topo:not(:empty) { padding-bottom: 10px; }
+.aviso.com-fechar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.fechar.fechar-aviso { width: 28px; height: 28px; font-size: 20px; margin: -4px -8px -4px 0; }
+
 
 /* Tabelas --------------------------------------------------------------- */
 
-/* Moldura da tabela. Rola para o lado quando a tabela não cabe. */
+/* Moldura da tabela. Rola para o lado quando a tabela não cabe.
+   O position: relative segura dentro da moldura os textos só para leitor de tela (.sr): sem ele,
+   eles "escapam" e alargam a página inteira no celular. */
 .tabela {
+  position: relative;
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -333,6 +416,46 @@ tbody tr:last-child > * { border-bottom: 0; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }   /* colunas de números */
 
 
+/* Documentos para imprimir: relação de alunos (relacoes.js) e escala do grupo (escala-do-grupo.js) */
+
+/* O documento, com cara de folha impressa. */
+.doc {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: clamp(18px, 4vw, 40px);
+  display: grid;
+  gap: 22px;
+  max-width: 900px;
+  overflow-x: auto;
+}
+.doc-cab {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.doc-cab p { font-size: 13px; color: var(--muted); }
+.doc-cab h3 { font-size: 18px; }
+
+/* Dados do documento (rótulo em cima, valor embaixo). */
+.doc-ficha {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+.doc-ficha dt { font-size: 13px; color: var(--muted); }
+.doc-ficha dd { margin: 0; }
+
+/* Tabela de alunos de cada grupo. */
+.doc-grupo { display: grid; gap: 6px; }
+.doc-grupo p { font-size: 14px; color: var(--muted); }
+.doc-grupo table { min-width: 520px; border: 1px solid var(--line); font-size: 14px; }
+.doc-grupo th, .doc-grupo td { padding: 6px 10px; }
+
+
 /* Formulários ----------------------------------------------------------- */
 
 /* Barra de filtros acima de uma lista. */
@@ -342,7 +465,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 .campo-inline label { color: var(--muted); }
 
 input, select {
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--borda-campo);
   border-radius: 6px;
   padding: 7px 10px;
   background: var(--surface);
@@ -369,6 +492,12 @@ legend { font-weight: 600; font-size: 16px; padding-right: 8px; }
 .campo { display: grid; gap: 4px; align-content: start; font-size: 14px; }
 .campo label, .campo .rotulo { color: var(--muted); }
 .campo:has(.largo) { grid-column: 1 / -1; }   /* campo que ocupa a linha inteira */
+/* Campos lado a lado dividem três linhas (subgrid): rótulo, caixa e mensagem de erro. Assim as caixas ficam
+   alinhadas mesmo quando um rótulo quebra em duas linhas. Em navegador sem subgrid, fica como antes. */
+@supports (grid-template-rows: subgrid) {
+  .campos { row-gap: 6.5px; }   /* com o espaço interno do subgrid, dá os mesmos 12px entre uma linha de campos e a outra */
+  .campos > .campo { grid-row: span 3; grid-template-rows: subgrid; row-gap: 4px; }
+}
 .campo.com-erro input, .campo.com-erro select { border-color: var(--erro); }
 .erro-campo { color: var(--erro); font-size: 13px; }
 
@@ -420,10 +549,13 @@ legend { font-weight: 600; font-size: 16px; padding-right: 8px; }
 /* Rodapé ---------------------------------------------------------------- */
 
 .rodape {
+  margin-left: max(20px, env(safe-area-inset-left, 0px), (100% - 1240px) / 2);
+  margin-right: max(20px, env(safe-area-inset-right, 0px), (100% - 1240px) / 2);
   font-size: 13px;
   color: var(--muted);
   border-top: 1px solid var(--line);
   padding-top: 16px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
@@ -434,4 +566,22 @@ legend { font-weight: 600; font-size: 16px; padding-right: 8px; }
 /* Para quem pediu ao sistema menos animação. */
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
+}
+
+
+/* Impressão ------------------------------------------------------------- */
+
+/* No papel sai só o conteúdo da aba, com as cores do modo claro (o modo escuro vale só na tela).
+   O seletor de período também não sai: os documentos já dizem de qual período são.
+   O que cada aba imprime fica no CSS dela (por exemplo, relacoes.css).
+   Os documentos saem sem moldura, com as linhas das tabelas mais escuras, para aparecerem no papel,
+   e um grupo não é partido entre duas páginas. */
+@media print {
+  .topo, .rodape, #gaveta, body::before, .barra-periodo { display: none; }
+  body { background: none; }
+  main { max-width: none; padding: 0; }
+  .doc { border: 0; padding: 0; max-width: none; overflow: visible; }
+  .doc-grupo { break-inside: avoid; }
+  .doc-grupo table { min-width: 0; border-color: var(--borda-campo); }
+  .doc-grupo th, .doc-grupo td { border-color: var(--borda-campo); }
 }

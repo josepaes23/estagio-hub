@@ -1,6 +1,9 @@
 // CPF: validação pelos dígitos verificadores e formatação.
 import { digitos } from './comum.js';
 
+// Mensagem de CPF inválido, a mesma no cadastro de aluno e na ficha do preceptor.
+export const CPF_INVALIDO = 'CPF inválido. Confira os números.';
+
 // Calcula um dígito verificador a partir dos números que vêm antes dele.
 function digitoVerificador(numeros) {
   const soma = numeros.reduce((total, numero, i) => total + numero * (numeros.length + 1 - i), 0);

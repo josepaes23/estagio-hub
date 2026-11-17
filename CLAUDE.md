@@ -13,6 +13,7 @@ Protótipo do sistema de escalas do internato de Medicina do CEUMA. O [README.md
 - **Abrir a página:** extensão Live Server do VS Code (`index.html` → **Go Live**, em `http://127.0.0.1:5500`). Sem o VS Code: `npx.cmd serve . -l 8080`.
 - **Testes:** `node --test`. Rode os testes depois de mexer em `js/dominio/` ou em `js/dados-exemplo.js`, e sempre antes de dizer que terminou.
 - **Nada para instalar:** é HTML, CSS e JavaScript puro, com módulos (`type="module"`). Não adicione pacotes npm, frameworks, bibliotecas ou etapa de build sem me perguntar antes.
+- **Arquivo único para mandar a alguém:** `node ferramentas/empacotar.js` grava `../prototipo-estagios-medicina-AAAA-MM-DD.html`, fora do git, que abre com dois cliques. É a única etapa extra aprovada (11/11/2026). Ele só entende `import { ... } from`, `export const`, `export function` e os `export ... from` do `dominio/index.js`: não use outro jeito de import/export sem ajustar o empacotador.
 
 ## Organização do código
 
@@ -28,7 +29,7 @@ Protótipo do sistema de escalas do internato de Medicina do CEUMA. O [README.md
 
 ## Segurança e dados pessoais (LGPD)
 
-- **Só dados fictícios.** Nunca coloque no projeto nomes, CPFs, matrículas, CRMs, telefones ou e-mails reais de alunos ou preceptores. Arquivos `.pdf`, `.docx`, `.xlsx`, `.csv` e a pasta `dados-reais/` ficam fora do git (estão no `.gitignore`). Não mude isso.
+- **Só dados fictícios.** Nunca coloque no projeto nomes, CPFs, R.A. de alunos, matrículas, CRMs, telefones ou e-mails reais de alunos ou preceptores. Arquivos `.pdf`, `.docx`, `.doc`, `.odt`, `.xlsx`, `.xls`, `.xlsm`, `.ods`, `.csv`, `.tsv`, `.json` (menos os de configuração, como o `package.json`) e a pasta `dados-reais/` ficam fora do git (estão no `.gitignore`). Não mude isso.
 - **Proteger o HTML:** todo texto que vem dos dados passa por `escapar()` (de `js/util.js`) antes de entrar no HTML. Nunca coloque um dado direto num `${...}` sem `escapar()`.
 - **CPF:** não mostre o CPF em telas novas. Se precisar exibir, use `mascararCpf()`. Hoje o CPF completo não aparece em nenhuma tela: a relação de alunos (`js/telas/relacoes.js`) mostra só nome e R.A. Ele só aparece dentro do campo CPF da ficha do preceptor, onde é digitado.
 - **Segredos:** nunca escreva senhas, chaves de API ou tokens no código.
@@ -38,6 +39,8 @@ Protótipo do sistema de escalas do internato de Medicina do CEUMA. O [README.md
 
 - **Visual:** ferramenta de trabalho, parecida com uma planilha bem arrumada. Uma fonte só (Public Sans) e o azul CEUMA como única cor de destaque. Vermelho só para erro e âmbar só para aviso.
 - **Cores:** use as variáveis do começo do `css/base.css` (`--accent`, `--erro`, `--line`...), nunca cores soltas. Toda cor nova precisa funcionar também no modo escuro, que fica no mesmo arquivo.
+- **Logo do CEUMA:** as cores vêm da logo: azul #024282 no destaque, vermelho #ec1d26 (`--brand-red`) e o azul-marinho #02304b como base do modo escuro. O dourado da logo não entra na interface (parece o âmbar de aviso).
+- **Modo claro e escuro:** o botão sol/lua no topo escolhe o modo, e a escolha fica salva no navegador. Sem escolha, a página segue o modo do computador.
 - **Classes:** reaproveite as que já existem antes de criar outras.
 - **Acessibilidade:** botões de verdade (`<button type="button">`), `<label>` em todo campo, foco visível e `aria-` onde fizer falta.
 - **Telas pequenas:** confira se a tela funciona também na largura de um celular.

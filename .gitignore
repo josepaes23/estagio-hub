@@ -9,3 +9,16 @@ Thumbs.db
 *.xlsx
 *.csv
 dados-reais/
+
+# Outros formatos de planilha, documento e dados exportados (também podem ter dados reais)
+*.xls
+*.xlsm
+*.ods
+*.tsv
+*.doc
+*.odt
+*.json
+# ...menos os arquivos de configuração do projeto, que não têm dados de ninguém
+!package.json
+!package-lock.json
+!.vscode/*.json

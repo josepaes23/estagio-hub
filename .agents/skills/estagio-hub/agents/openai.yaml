@@ -1,0 +1,4 @@
+interface:
+  display_name: "Estágio Hub"
+  short_description: "Revisão e mudanças seguras no Estágio Hub"
+  default_prompt: "Use $estagio-hub para revisar ou implementar esta mudança seguindo os padrões do projeto."

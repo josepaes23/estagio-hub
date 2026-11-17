@@ -3,7 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Protótipo Escalas CEUMA</title>
+  <title>Estágios de Medicina</title> <!-- o js/app.js põe o nome da aba na frente: "Escalas · Estágios de Medicina" -->
+  <link rel="icon" href="img/logo-ceuma.png"> <!-- ícone da aba do navegador; sem ele, o navegador procura um favicon.ico que não existe -->
+
+  <!-- Aplica o modo escolhido no botão sol/lua antes de a página aparecer, para não piscar no modo errado.
+       A chave 'ceuma-tema' é a mesma do js/estado.js. -->
+  <script>
+    try {
+      const tema = localStorage.getItem('ceuma-tema');
+      if (tema === 'claro' || tema === 'escuro') document.documentElement.dataset.theme = tema === 'escuro' ? 'dark' : 'light';
+    } catch (erro) {
+      // Sem armazenamento: segue o modo do computador.
+    }
+  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,19 +27,24 @@
   <link rel="stylesheet" href="css/escalas.css">
   <link rel="stylesheet" href="css/cadastros.css">
   <link rel="stylesheet" href="css/relacoes.css">
+  <link rel="stylesheet" href="css/oficios.css">
 </head>
 <body>
   <header class="topo">
     <div class="topo-in">
-      <img src="" alt="Logo do CEUMA" class="logo">
+      <!-- Logo do CEUMA: a colorida no modo claro e a branca no escuro (o css/base.css mostra uma de cada vez). -->
+      <img src="img/logo-ceuma.png" alt="Logo do CEUMA" class="logo logo-colorida" width="36" height="36">
+      <img src="img/logo-ceuma-branca.png" alt="Logo do CEUMA" class="logo logo-branca" width="36" height="36">
       <h1>Estágios de Medicina</h1>
       <p id="contexto"></p> <!-- preenchido pelo js/app.js com o curso: "Medicina · Internato" -->
       <p class="nota">Protótipo com dados fictícios</p>
+      <button type="button" class="botao-tema" id="botao-tema" data-acao="trocar-tema"></button> <!-- sol/lua: o js/app.js põe o ícone -->
     </div>
-    <nav class="abas" id="abas" role="tablist" aria-label="Seções"></nav>
+    <nav class="abas" id="abas" aria-label="Seções"></nav> <!-- menu das seções; a aberta tem aria-current="page" -->
+    <div id="aviso" class="aviso-topo" role="status"></div> <!-- mensagem da última ação: fica sempre à vista -->
   </header>
 
-  <main>
+  <main tabindex="-1"> <!-- tabindex: o js/app.js põe o foco aqui ao fechar a mensagem do topo (o Tab não para nele) -->
     <div id="conteudo"></div> <!-- a aba aberta é desenhada aqui -->
   </main>
 

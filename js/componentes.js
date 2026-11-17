@@ -1,10 +1,23 @@
 // Pedaços de tela que aparecem em mais de uma aba.
-import { porId } from './dominio/index.js';
+import { porId, periodosDe } from './dominio/index.js';
 import { escapar, formatarDiaMes } from './util.js';
 
-// "Medicina · Internato"
-// Aparece no topo da página e em Cadastros > Período e rodízios. O curso vem de dados-exemplo.js.
-export const descricaoDoCurso = (dados) => `${dados.curso} · Internato`;
+// "Medicina · Internato" ou, com o período, "Medicina · Internato · 9º período".
+// Aparece no topo da página (com o período escolhido) e em Cadastros > Período e rodízios. O curso vem de dados-exemplo.js.
+export const descricaoDoCurso = (dados, periodo = null) => `${dados.curso} · Internato${periodo ? ` · ${periodo.nome}` : ''}`;
+
+// Seletor de período (9º ao 12º), no começo das abas. Cada período mostra quantos erros tem no rodízio em andamento.
+// erros: Map de periodoId → número de erros.
+export function seletorDePeriodo(periodos, escolhidoId, erros) {
+  const opcoes = periodos.map((periodo) => {
+    const quantos = erros.get(periodo.id) || 0;
+    const contador = quantos
+      ? ` <span class="contador">${quantos}<span class="sr"> ${quantos === 1 ? 'erro' : 'erros'}</span></span>`
+      : '';
+    return { id: periodo.id, texto: `${escapar(periodo.nome)}${contador}` };
+  });
+  return `<section class="secao barra-periodo">${seletor({ acao: 'escolher-periodo', rotulo: 'Período', marcado: escolhidoId, opcoes })}</section>`;
+}
 
 export const nomeDoPreceptor = (dados, preceptorId) =>
   (preceptorId ? porId(dados.preceptores, preceptorId).nome : 'ninguém');
@@ -24,9 +37,44 @@ export function descreverTroca(dados, troca) {
 }
 
 // As opções de uma lista de módulos (<option>), com o módulo escolhido marcado.
-export const opcoesDeModulo = (dados, escolhidoId) => dados.modulos
-  .map((m) => `<option value="${escapar(m.id)}" ${m.id === escolhidoId ? 'selected' : ''}>${escapar(m.nome)}</option>`)
-  .join('');
+// Quando os módulos são de mais de um período, eles vêm agrupados por período (<optgroup>).
+export function opcoesDeModulo(dados, escolhidoId) {
+  const opcao = (m) => `<option value="${escapar(m.id)}" ${m.id === escolhidoId ? 'selected' : ''}>${escapar(m.nome)}</option>`;
+  const periodos = periodosDe(dados).filter((periodo) => dados.modulos.some((m) => m.periodoId === periodo.id));
+  if (periodos.length < 2) return dados.modulos.map(opcao).join('');
+  return periodos.map((periodo) => `<optgroup label="${escapar(periodo.nome)}">${dados.modulos
+    .filter((m) => m.periodoId === periodo.id).map(opcao).join('')}</optgroup>`).join('');
+}
+
+// As linhas da instituição no topo dos documentos (relação de alunos e escala do grupo).
+export const nomesDaInstituicao = (curso) => [
+  'Universidade CEUMA',
+  'Coordenação de Estágio',
+  `Coordenação do Curso de ${curso || 'Medicina'}`,
+  'Coordenação do Internato',
+];
+// As mesmas linhas, em HTML. Os arquivos baixados (PDF e Word) usam nomesDaInstituicao.
+export const linhasDaInstituicao = (curso) => nomesDaInstituicao(curso).map((linha) => `<p>${escapar(linha)}</p>`).join('');
+
+// Manda o navegador baixar um arquivo montado aqui na página (os bytes de um PDF, por exemplo).
+// Ele vai para a pasta de downloads, com o nome dado.
+export function baixarArquivo(nome, bytes, tipo) {
+  const endereco = URL.createObjectURL(new Blob([bytes], { type: tipo }));
+  const link = document.createElement('a');
+  link.href = endereco;
+  link.download = nome;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(endereco), 10000); // solta a memória depois que o navegador já pegou o arquivo
+}
+
+// Depois do redesenho, devolve o foco ao botão marcado de um seletor. O redesenho troca os botões,
+// e quem usa o teclado perderia o lugar na página.
+export function focarBotaoMarcado(acao) {
+  const botao = document.querySelector(`[data-acao="${acao}"][aria-pressed="true"]`);
+  if (botao) botao.focus();
+}
 
 // Fileira de botões em que só um fica marcado (rodízio, módulo, turma...).
 // Cada opção é { id, texto }. O texto pode ter HTML, então escape antes o que vier dos dados.
@@ -52,9 +100,13 @@ export function seletorDeRodizio(dados, rodizioId) {
 
 // Caixa de mensagem colorida. aviso = { nivel: 'ok' | 'aviso' | 'erro', texto }.
 // papel: 'status' para mensagens comuns, 'alert' para erros que o leitor de tela deve anunciar na hora.
-export function caixaDeAviso(aviso, papel) {
+// Com { fechar: true }, a caixa ganha um "×" para fechar a mensagem.
+export function caixaDeAviso(aviso, papel, { fechar = false } = {}) {
   const role = papel ? ` role="${papel}"` : '';
-  return `<div class="aviso ${aviso.nivel}"${role}>${escapar(aviso.texto)}</div>`;
+  const texto = escapar(aviso.texto);
+  if (!fechar) return `<div class="aviso ${aviso.nivel}"${role}>${texto}</div>`;
+  const botao = '<button type="button" class="fechar fechar-aviso" data-acao="fechar-aviso" aria-label="Fechar mensagem">×</button>';
+  return `<div class="aviso ${aviso.nivel} com-fechar"${role}><span>${texto}</span>${botao}</div>`;
 }
 
 // Painel que abre pela direita, por cima da página. Os textos já devem vir escapados.

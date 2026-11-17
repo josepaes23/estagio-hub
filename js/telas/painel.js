@@ -1,15 +1,17 @@
-// Aba "Painel": o que precisa de atenção no rodízio, o resumo das escalas e as últimas alterações.
-import { estado, fecharGavetas } from '../estado.js';
-import { porId, pendencias, resumoEscalas, rotuloSlot } from '../dominio/index.js';
+// Aba "Painel": o que precisa de atenção no rodízio, o resumo das escalas e as últimas alterações,
+// do período escolhido (9º ao 12º).
+import { estado, fecharGavetas, dadosNaTela, periodoEscolhido, pendenciasDoPeriodo } from '../estado.js';
+import { porId, resumoEscalas, rotuloSlot, emAndamento } from '../dominio/index.js';
 import { seletorDeRodizio, nomeDoPreceptor, descreverTroca } from '../componentes.js';
-import { escapar, plural, somar, formatarData, formatarDataHora, primeiraMaiuscula } from '../util.js';
+import { escapar, plural, somar, formatarData, formatarDataHora, primeiraMaiuscula, hoje } from '../util.js';
 import { abrirFicha } from './ficha-preceptor.js';
 
 export function telaPainel() {
-  const { dados, ui } = estado;
+  const { ui } = estado;
+  const dados = dadosNaTela();
   const rodizio = porId(dados.rodizios, ui.rodizioId);
   const escalas = resumoEscalas(dados, rodizio.id);
-  const emAndamento = rodizio.id === dados.rodizioAtual;
+  const estaEmAndamento = emAndamento(rodizio, hoje()); // só entre o início e o fim do rodízio
   const totalGrupos = somar(escalas, (escala) => escala.grupos);
   const totalAlunos = somar(escalas, (escala) => escala.alunos);
 
@@ -17,7 +19,7 @@ export function telaPainel() {
     <section class="secao">
       <div class="cab-secao">
         <div>
-          <h2>Rodízio ${rodizio.ordem}${emAndamento ? ' <span class="selo">em andamento</span>' : ''}</h2>
+          <h2>Rodízio ${rodizio.ordem}${estaEmAndamento ? ' <span class="selo">em andamento</span>' : ''}</h2>
           <p class="mudo">
             ${escapar(formatarData(rodizio.inicio))} a ${escapar(formatarData(rodizio.fim))} · ${rodizio.semanas} semanas ·
             ${escalas.length} escalas · ${totalGrupos} grupos · ${totalAlunos} alunos
@@ -26,20 +28,20 @@ export function telaPainel() {
         ${seletorDeRodizio(dados, rodizio.id)}
       </div>
     </section>
-    ${secaoPendencias(dados, rodizio)}
+    ${secaoPendencias(rodizio)}
     ${secaoEscalas(escalas, rodizio)}
     ${secaoUltimasAlteracoes(dados)}`;
 }
 
-// Erros e avisos do rodízio, com os erros primeiro.
-function secaoPendencias(dados, rodizio) {
+// Erros e avisos do rodízio no período, com os erros primeiro. (A lista vem guardada: copia antes de ordenar.)
+function secaoPendencias(rodizio) {
   const ORDEM = { erro: 0, aviso: 1 };
-  const lista = pendencias(dados, rodizio.id).sort((a, b) => ORDEM[a.nivel] - ORDEM[b.nivel]);
+  const lista = [...pendenciasDoPeriodo(periodoEscolhido().id, rodizio.id)].sort((a, b) => ORDEM[a.nivel] - ORDEM[b.nivel]);
   const itens = lista.map((pendencia) => `
     <li>
-      <span class="nivel ${pendencia.nivel}">${pendencia.nivel === 'erro' ? 'Erro' : 'Aviso'}</span>
+      <span class="nivel nivel-${pendencia.nivel}">${pendencia.nivel === 'erro' ? 'Erro' : 'Aviso'}</span>
       <span class="txt">${escapar(pendencia.texto)}</span>
-      ${botaoIr('Abrir', pendencia.alvo)}
+      ${botaoIr('Abrir', pendencia.alvo, `Abrir: ${pendencia.texto}`)}
     </li>`).join('');
 
   return `
@@ -70,7 +72,7 @@ function secaoEscalas(escalas, rodizio) {
   return `
     <section class="secao">
       <h3>Escalas do rodízio</h3>
-      <div class="tabela"><table>
+      <div class="tabela"><table class="escalas-do-rodizio">
         <thead>
           <tr>
             <th>Nº</th><th>Módulo</th><th>Turma</th><th class="num">Grupos</th><th class="num">Alunos</th>
@@ -108,8 +110,11 @@ function textoDaTroca(dados, troca) {
 }
 
 // Botão que leva para outra parte do sistema. O alvo diz para onde: aba, rodízio, módulo, turno, ficha...
-const botaoIr = (texto, alvo) =>
-  `<button type="button" class="link" data-acao="ir" data-alvo="${escapar(JSON.stringify(alvo))}">${texto}</button>`;
+// nomeCompleto é o que o leitor de tela fala quando o texto do botão se repete (vários "Abrir" no painel).
+const botaoIr = (texto, alvo, nomeCompleto) => {
+  const rotulo = nomeCompleto ? ` aria-label="${escapar(nomeCompleto)}"` : '';
+  return `<button type="button" class="link" data-acao="ir" data-alvo="${escapar(JSON.stringify(alvo))}"${rotulo}>${texto}</button>`;
+};
 
 export const acoes = {
   // Leva para o lugar indicado no botão (por exemplo, abre o turno com conflito na escala).
