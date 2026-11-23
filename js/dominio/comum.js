@@ -16,6 +16,9 @@ export const digitos = (texto) => String(texto || '').replace(/\D/g, '');
 // Campo vazio ou só com espaços.
 export const vazio = (valor) => !String(valor || '').trim();
 
+// Nome sugerido para um arquivo: o Windows não aceita estes caracteres em nome de arquivo, então eles viram "-".
+export const nomeDeArquivo = (texto) => texto.replace(/[\\/:*?"<>|]/g, '-');
+
 // Código curto (até 11 letras e números) que muda sempre que o texto muda: "{…relação…}" → "5xq0k2m1h9a".
 // Serve para saber se algo mudou sem guardar o texto, que pode ter dados pessoais.
 // Algoritmo cyrb53, de domínio público. Não é criptografia: é só uma impressão digital do texto.

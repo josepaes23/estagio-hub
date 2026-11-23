@@ -17,7 +17,10 @@ export function gavetaDoTurno() {
   const local = localDoTurno(dados, preceptor, slot); // onde ele atende neste turno (pode não ser a unidade principal)
   const alocacao = alocacaoEm(dados, rodizio.id, preceptor.id, slot);
   const turno = { dados, rodizio, modulo, preceptor, slot, alocacao };
+  const grupos = separarGrupos(turno);
 
+  // Primeiro o que está no turno (e o atalho para deixá-lo livre), depois os grupos que podem entrar, a troca de
+  // preceptor e, por último, os grupos ocupados neste horário, só para consulta.
   return gaveta({
     sobretitulo: `Escala ${numeroEscala(dados, rodizio.id, modulo.id)} · ${escapar(modulo.nome)} · Rodízio ${rodizio.ordem}`,
     titulo: escapar(preceptor.nome),
@@ -25,9 +28,30 @@ export function gavetaDoTurno() {
     conteudo: `
       ${ui.aviso && ui.aviso.naGaveta ? caixaDeAviso(ui.aviso, 'alert') : ''}
       ${problemasDoGrupoAtual(turno)}
-      ${secaoEscolherGrupo(turno)}
-      ${alocacao ? secaoPassarGrupo(turno) : ''}`,
+      ${secaoGrupoDoTurno(turno, grupos)}
+      ${secaoOutrosGrupos(turno, grupos)}
+      ${alocacao ? secaoPassarGrupo(turno) : ''}
+      ${secaoOcupados(grupos)}`,
   });
+}
+
+// Os grupos da turma para este turno: o que já está nele, os que podem entrar e os ocupados neste horário
+// (com outro preceptor ou numa atividade). gruposParaSlot já traz os que podem entrar antes dos ocupados.
+function separarGrupos({ dados, rodizio, preceptor, slot, alocacao }) {
+  const opcoes = gruposParaSlot(dados, rodizio.id, preceptor.id, slot);
+  const doTurno = alocacao ? opcoes.find((opcao) => opcao.grupo.id === alocacao.grupoId) || null : null;
+  const outras = opcoes.filter((opcao) => opcao !== doTurno);
+  return { doTurno, livres: outras.filter((opcao) => !opcao.bloqueado), ocupados: outras.filter((opcao) => opcao.bloqueado) };
+}
+
+// Nome do grupo, quantos alunos e a carga no rodízio; embaixo, um aviso, se houver.
+function infoDoGrupo(dados, { grupo, carga }, aviso = '') {
+  return `
+    <div class="opcao-info">
+      <b>Grupo ${escapar(grupo.id)}</b>
+      <span class="mudo">${alunosDoGrupo(dados, grupo.id).length} alunos · ${carga.total} h no rodízio (meta: ${carga.meta} h práticas)</span>
+      ${aviso}
+    </div>`;
 }
 
 // Se o grupo que já está no turno tem problema (conflito, fora do horário), mostra no topo.
@@ -39,36 +63,57 @@ function problemasDoGrupoAtual({ dados, rodizio, preceptor, slot, alocacao }) {
   return caixaDeAviso({ nivel, texto: problemas.map((p) => p.texto).join(' ') });
 }
 
-// Lista de grupos que podem ficar no turno, com o motivo quando algum não pode.
-function secaoEscolherGrupo({ dados, rodizio, preceptor, slot, alocacao }) {
-  const opcoes = gruposParaSlot(dados, rodizio.id, preceptor.id, slot).map(({ grupo, avisos, bloqueado, carga }) => {
-    const estaNoTurno = alocacao && alocacao.grupoId === grupo.id;
-    const motivo = !estaNoTurno && avisos.length
-      ? `<span class="${bloqueado ? 'txt-erro' : 'txt-aviso'}">${escapar(avisos.map((a) => a.texto).join(' '))}</span>`
-      : '';
-    const botao = estaNoTurno
-      ? '<span class="atual">Neste turno</span>'
-      : `<button type="button" class="btn sec pequeno" data-acao="colocar-grupo" data-grupo="${escapar(grupo.id)}"
-          aria-label="Colocar o grupo ${escapar(grupo.id)}" ${bloqueado ? 'disabled' : ''}>Colocar</button>`;
-    return `
-      <li class="${bloqueado && !estaNoTurno ? 'bloqueado' : ''}">
-        <div class="opcao-info">
-          <b>Grupo ${escapar(grupo.id)}</b>
-          <span class="mudo">${alunosDoGrupo(dados, grupo.id).length} alunos · ${carga.total} h no rodízio (meta: ${carga.meta} h práticas)</span>
-          ${motivo}
-        </div>
-        ${botao}
-      </li>`;
-  }).join('');
-
-  const deixarLivre = alocacao
-    ? '<button type="button" class="link perigo" data-acao="colocar-grupo" data-grupo="">Deixar o turno livre</button>'
-    : '';
+// O grupo que está no turno, com o botão para deixar o turno livre ao lado. Sem grupo, "Turno livre".
+function secaoGrupoDoTurno({ dados, alocacao }, { doTurno }) {
+  let conteudo = '<p class="mudo">Turno livre.</p>';
+  if (alocacao) {
+    const info = doTurno ? infoDoGrupo(dados, doTurno) : `<div class="opcao-info"><b>Grupo ${escapar(alocacao.grupoId)}</b></div>`;
+    conteudo = `
+      <ul class="opcoes"><li class="do-turno">
+        ${info}
+        <button type="button" class="link perigo" data-acao="colocar-grupo" data-grupo="">Deixar o turno livre</button>
+      </li></ul>`;
+  }
   return `
     <section class="gaveta-secao">
       <h3>Grupo neste turno</h3>
-      <ul class="opcoes">${opcoes}</ul>
-      ${deixarLivre}
+      ${conteudo}
+    </section>`;
+}
+
+// Os grupos que podem entrar no turno (no lugar do atual, se houver), com o aviso âmbar quando algum tiver.
+function secaoOutrosGrupos({ dados, alocacao }, { livres }) {
+  const verbo = alocacao ? 'Trocar' : 'Colocar';
+  const itens = livres.map((opcao) => {
+    const aviso = opcao.avisos.length ? `<span class="txt-aviso">${escapar(opcao.avisos.map((a) => a.texto).join(' '))}</span>` : '';
+    return `
+      <li>
+        ${infoDoGrupo(dados, opcao, aviso)}
+        <button type="button" class="btn sec pequeno" data-acao="colocar-grupo" data-grupo="${escapar(opcao.grupo.id)}"
+          aria-label="${verbo === 'Trocar' ? 'Trocar pelo' : 'Colocar o'} grupo ${escapar(opcao.grupo.id)}">${verbo}</button>
+      </li>`;
+  }).join('');
+  return `
+    <section class="gaveta-secao">
+      <h3>${alocacao ? 'Trocar por outro grupo' : 'Colocar um grupo'}</h3>
+      ${itens ? `<ul class="opcoes">${itens}</ul>` : '<p class="mudo">Nenhum outro grupo da turma está livre neste horário.</p>'}
+    </section>`;
+}
+
+// Os grupos que não podem entrar neste horário, com o motivo. Só para consulta: sem botão.
+function secaoOcupados({ ocupados }) {
+  if (!ocupados.length) return '';
+  const itens = ocupados.map(({ grupo, avisos }) => `
+    <li class="bloqueado">
+      <div class="opcao-info">
+        <b>Grupo ${escapar(grupo.id)}</b>
+        <span class="mudo">${escapar(avisos.filter((a) => a.nivel === 'bloqueia').map((a) => a.texto).join(' '))}</span>
+      </div>
+    </li>`).join('');
+  return `
+    <section class="gaveta-secao">
+      <h3>Ocupados neste horário (${ocupados.length})</h3>
+      <ul class="opcoes">${itens}</ul>
     </section>`;
 }
 

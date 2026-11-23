@@ -77,7 +77,7 @@ const dadosIniciais = atualizarRodizioAtual(carregado.dados, hoje()).dados;
 export const estado = {
   dados: dadosIniciais,
   ui: {
-    aba: 'painel', // painel, escalas, cadastros ou relacoes
+    aba: 'painel', // painel, escalas, documentos, oficios, cadastros ou relacoes
     tema: lerTemaEscolhido(), // modo escolhido no botão sol/lua: 'claro', 'escuro' ou null (segue o computador)
     periodoId: periodosDe(dadosIniciais)[0].id, // período mostrado nas telas (9º ao 12º); troque com escolherPeriodo()
 
@@ -85,9 +85,17 @@ export const estado = {
     rodizioId: dadosIniciais.rodizioAtual,
     moduloId: dadosIniciais.modulos[0].id,
     turnoAberto: null, // turno clicado na escala, com a gaveta aberta: { preceptorId, slot }
+    diaDaEscala: null, // no celular, o dia mostrado na grade da escala ('seg' a 'sex'); null = hoje (no fim de semana, segunda)
 
-    // Ofícios: o que exportar ('grupo', 'modulo' ou 'periodo'), o módulo e o grupo (sem escolha, os primeiros)
-    oficio: { alcance: 'modulo', moduloId: null, grupoId: null },
+    // Documentos da escala: o que exportar e quais módulo e grupo estão selecionados.
+    documentoDaEscala: { alcance: 'modulo', moduloId: null, grupoId: null },
+
+    // Folhas A4 (Ofícios e Documentos da escala) numa tela mais estreita que a folha: encolhidas para caber (false)
+    // ou em tamanho real, rolando para o lado (true). Troque pelo botão "Ver em tamanho real".
+    folhasEmTamanhoReal: false,
+
+    // Ofícios administrativos: o modelo (null = autorização), o grupo e a preceptoria escolhidos e o rascunho da prévia.
+    oficio: { modelo: null, grupoId: null, candidatoId: null, preceptorId: null, rascunho: null, erros: {} },
 
     // Cadastros
     cadastro: 'preceptores', // sub-aba: preceptores, turmas, unidades ou periodo
@@ -105,9 +113,11 @@ export const estado = {
     moduloDasRelacoes: dadosIniciais.modulos[0].id,
     preceptorDaRelacao: null,
 
-    // Mensagem depois de uma ação: { nivel: 'ok' | 'aviso' | 'erro', texto, naGaveta }
+    // Mensagem depois de uma ação: { nivel: 'ok' | 'aviso' | 'erro', texto, naGaveta, desfazer }
     // Ao abrir, mostra o aviso de dados estragados, se for o caso.
     aviso: carregado.aviso,
+    // Os dados de antes da última remoção, para o botão "Desfazer" da mensagem: { dados, mensagem }. Ver aplicarComDesfazer.
+    desfazer: null,
   },
 };
 
@@ -137,10 +147,32 @@ export function aplicar(resultado, mensagemDeSucesso) {
 
   estado.dados = resultado.dados;
   salvarDados();
+  ui.desfazer = null; // uma mudança nova encerra o "Desfazer" da anterior: ele nunca volta duas mudanças de uma vez
   const alertas = [resultado.alerta, ...(resultado.avisos || []).map((a) => a.texto)].filter(Boolean);
   ui.aviso = mensagemDeSucesso
     ? { nivel: alertas.length ? 'aviso' : 'ok', texto: [mensagemDeSucesso, ...alertas].join(' ') }
     : null;
+}
+
+// Como aplicar, para uma remoção que pode ser desfeita: guarda os dados de antes, e a mensagem ganha o botão "Desfazer".
+// mensagemAoDesfazer é o que a mensagem diz depois de desfazer ("Feriado Finados (02/11/2026) voltou à lista.").
+// O "Desfazer" vale até a próxima mudança (aplicar apaga o que estava guardado) e some junto com a mensagem.
+export function aplicarComDesfazer(resultado, mensagemDeSucesso, mensagemAoDesfazer) {
+  const antes = estado.dados;
+  aplicar(resultado, mensagemDeSucesso);
+  if (!resultado.ok || estado.dados !== resultado.dados) return; // recusada: não há o que desfazer
+  estado.ui.desfazer = { dados: antes, mensagem: mensagemAoDesfazer };
+  estado.ui.aviso = { ...estado.ui.aviso, desfazer: true };
+}
+
+// O botão "Desfazer" da mensagem: volta aos dados de antes da remoção.
+export function desfazerRemocao() {
+  const guardado = estado.ui.aviso && estado.ui.aviso.desfazer ? estado.ui.desfazer : null;
+  if (!guardado) {
+    estado.ui.aviso = { nivel: 'erro', texto: 'Não há o que desfazer: outra mudança já foi feita depois.' };
+    return;
+  }
+  aplicar({ ok: true, dados: guardado.dados }, guardado.mensagem);
 }
 
 // Fecha a gaveta que estiver aberta (turno da escala ou ficha de preceptor).
@@ -160,6 +192,7 @@ export function restaurarExemplo() {
   estado.ui.rodizioId = estado.dados.rodizioAtual;
   escolherPeriodo(periodosDe(estado.dados)[0].id);
   estado.ui.aviso = { nivel: 'ok', texto: 'Dados de exemplo restaurados.' };
+  estado.ui.desfazer = null;
 }
 
 // Períodos (9º ao 12º) ---------------------------------------------------------------------------------------
@@ -183,7 +216,8 @@ export function escolherPeriodo(periodoId) {
   ui.turmaId = vista.turmas[0].id;
   ui.filtroModulo = '';
   ui.preceptorDaRelacao = null;
-  ui.oficio = { ...ui.oficio, moduloId: null, grupoId: null };
+  ui.documentoDaEscala = { ...ui.documentoDaEscala, moduloId: null, grupoId: null };
+  ui.oficio = { modelo: ui.oficio.modelo, grupoId: null, candidatoId: null, preceptorId: null, rascunho: null, erros: {} }; // o modelo escolhido continua
   ui.turnoAberto = null;
   ui.novoAluno = null;
   ui.novaArea = null; // o módulo digitado no formulário de área é de um período: não vale no outro

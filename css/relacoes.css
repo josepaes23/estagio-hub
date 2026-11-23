@@ -48,6 +48,7 @@
   align-items: center;
   gap: 10px;
 }
+.barra-doc-botoes { display: flex; flex-wrap: wrap; gap: 8px; }   /* "Emitir versão N" e "Imprimir" */
 .mudancas { margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
 
 /* O documento (.doc, .doc-cab, .doc-ficha, .doc-grupo) fica no base.css: a escala do grupo usa o mesmo. */
@@ -68,7 +69,7 @@
   font-size: 14px;
 }
 
-/* Impressão (Ctrl+P): só o documento, sem o título da aba, a lista de preceptores, a barra da versão, as mudanças e a dica.
+/* Impressão (botão Imprimir ou Ctrl+P): só o documento, sem o título da aba, a lista de preceptores, a barra da versão, as mudanças e a dica.
    O documento no papel (sem moldura, linhas mais escuras, grupo inteiro numa página) fica no base.css. */
 @media print {
   @page { margin: 15mm; }

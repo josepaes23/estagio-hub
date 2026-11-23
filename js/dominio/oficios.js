@@ -1,8 +1,8 @@
-// Ofícios: as escalas dos grupos no formato dos documentos da coordenação (os PDFs que eles montavam à mão).
-// Um ofício por módulo no rodízio: a capa e uma página por grupo ("ESCALA 01", "ESCALA 02"...), cada uma com a
+// Documentos da escala (nome legado do arquivo): folhas dos grupos no formato que a coordenação montava à mão.
+// Um documento por módulo no rodízio: a capa e uma página por grupo ("ESCALA 01", "ESCALA 02"...), cada uma com a
 // semana do grupo, a faixa do calendário (folgas em vermelho) e os alunos. Esta regra monta os textos já no padrão
 // (maiúsculas, "SETOR (07-11H)", "12º - MÓDULO ... - RODÍZIO III – 2026.2"); a tela (telas/oficios.js) só desenha.
-import { porId } from './comum.js';
+import { porId, nomeDeArquivo } from './comum.js';
 import { SLOTS, semestreDe, slotPorExtenso } from './calendario.js';
 import { gruposDaTurma } from './turmas.js';
 import { turmaNoModulo } from './rotacao.js';
@@ -39,9 +39,6 @@ function rotuloDoPeriodo(dados, moduloId) {
   const numero = periodo.nome.match(/^\s*(\d+\s*º)/);
   return numero ? numero[1].replace(/\s/g, '') : maiusculas(periodo.nome);
 }
-
-// O Windows não aceita estes caracteres em nome de arquivo.
-const nomeDeArquivo = (texto) => texto.replace(/[\\/:*?"<>|]/g, '-');
 
 // O que exportar: rodizioId, os módulos (um ou todos do período) e, se quiser, um grupo só (sem capa).
 // Devolve { arquivo: nome sugerido para o PDF, modulos: [{ moduloId, capa, escalas, problemas }] }.

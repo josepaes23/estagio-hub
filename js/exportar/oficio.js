@@ -1,5 +1,5 @@
-// Os ofícios como arquivo para baixar. O conteúdo vem pronto de oficio() (js/dominio/oficios.js), o mesmo que a
-// aba Ofícios mostra; aqui ele é desenhado nas folhas A4 com as mesmas medidas do css/oficios.css, para o arquivo
+// Documentos da escala como arquivo para baixar (o nome do arquivo é legado). O conteúdo vem pronto de
+// oficio() (js/dominio/oficios.js), o mesmo que a aba Documentos da escala mostra; aqui ele é desenhado nas folhas A4
 // sair igual à prévia da tela.
 //   folhasDoOficio()  → as folhas, cada uma como uma lista de comandos de desenho (veja js/exportar/pdf.js)
 //   oficioEmPdf()     → os bytes do arquivo .pdf

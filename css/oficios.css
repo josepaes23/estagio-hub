@@ -1,9 +1,17 @@
-/* Aba Ofícios (js/telas/oficios.js): as páginas no formato dos documentos da coordenação.
+/* Documentos da escala e Ofícios: páginas A4 no formato da coordenação.
    Cada página (.folha) tem o tamanho de uma folha A4 e aparece na tela exatamente como sai no papel.
    As cores são as do documento deles (variáveis --doc-..., no começo do base.css). */
 
-/* As folhas, uma embaixo da outra. No celular, a folha (que tem a largura de um A4) rola para o lado. */
+/* As folhas, uma embaixo da outra. Numa tela mais estreita que a folha (o celular, ou a folha deitada num notebook), a
+   folha aparece encolhida para caber inteira, sem rolar para o lado. Só na tela: o papel, o PDF e o Word não mudam.
+   Quanto encolher vem do js/componentes.js (ajustarFolhas). O botão "Ver em tamanho real" volta ao tamanho de verdade,
+   que rola para o lado dentro da moldura; o botão só aparece quando há folha encolhida. */
 .folhas { position: relative; overflow-x: auto; padding-bottom: 8px; }
+@media screen {
+  .folhas.encolhe:not(.tamanho-real) .folha { zoom: var(--escala-da-folha, 1); }
+}
+.botao-tamanho-da-folha { display: none; }
+#conteudo:has(.folhas.encolhe) .botao-tamanho-da-folha { display: inline-block; }
 .folha {
   position: relative;            /* segura os textos só para leitor de tela (.sr) dentro da folha */
   width: 210mm;
@@ -86,6 +94,116 @@
 
 /* Os botões de baixar e imprimir, lado a lado. */
 .oficio-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+/* No computador, a barra dos botões do ofício fica presa no pé da tela enquanto o formulário (longo) está à vista, e
+   o campo que recebe o foco para acima dela. No celular, ela fica no fim do formulário: lá os botões ocupam 2 ou 3
+   linhas e, com a barra de mensagem do pé da tela (base.css), tomariam um terço da tela. */
+@media screen and (min-width: 561px) and (min-height: 501px) {
+  .oficio-admin-form .oficio-botoes {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-block: 12px;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .oficio-admin-form :is(input, select, textarea) { scroll-margin-bottom: 80px; }
+}
+
+/* Ofício administrativo de autorização: A4 com as margens e a hierarquia do modelo institucional. */
+.oficio-admin-form form { display: grid; gap: 18px; }
+.oficio-admin-form fieldset {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.oficio-admin-form legend { padding: 0 6px; font-weight: 600; }
+.oficio-seguro { display: flex; gap: 8px; align-items: center; width: fit-content; }
+.oficio-seguro input { margin: 0; }
+.oficio-acoes-historico { display: flex; flex-wrap: wrap; gap: 12px; }
+/* Atalho "Histórico de emissões (N)", embaixo da descrição da aba: o histórico fica no fim da página. */
+.oficio-atalho { margin-top: 4px; }
+
+/* As listas do alto da aba, sem cortar o texto: o Modelo fica numa linha só; embaixo, o Grupo e o "Preceptor e local",
+   que é mais largo, para mostrar o setor e o turno, que diferenciam uma opção da outra (o Preceptor, na Escola). */
+.oficio-controles .modelo-do-oficio { flex-basis: 100%; }
+/* Fora do celular, o Grupo fica do tamanho do texto da opção mais longa (no celular, cada lista já ocupa a linha). */
+@media (min-width: 561px) {
+  .oficio-controles .campo-inline.cresce { flex: 0 0 auto; }
+}
+/* Quando não cabe ao lado do Grupo, o "Preceptor e local" desce para a linha de baixo, em vez de cortar o texto. */
+.oficio-controles .campo-inline.lista-larga { flex: 1 1 480px; max-width: 760px; }
+/* Os campos do formulário: colunas de no mínimo 260 px (e não 210, como nos outros formulários), para caberem os textos
+   dos ofícios, como "Coordenadora do Curso de Medicina". No celular continua uma coluna só. */
+.oficio-admin-form .campos { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+
+.folha-oficio-admin {
+  padding: 25.4mm 19.05mm;
+  font-size: 11pt;
+  line-height: 1.5;
+}
+.folha-oficio-admin .oficio-admin-logo { display: block; width: 28.1mm; height: 28.1mm; object-fit: contain; margin: 0 0 5mm; }
+.folha-oficio-admin .oficio-admin-data { margin-top: 2mm; text-align: right; }
+.folha-oficio-admin .oficio-admin-destinatario { margin-top: 8mm; }
+.folha-oficio-admin .oficio-admin-assunto { margin-block: 7mm 8mm; }
+.folha-oficio-admin .oficio-admin-corpo { margin-top: 4mm; text-indent: 12.5mm; text-align: justify; }
+.folha-oficio-admin .oficio-admin-seguro { margin-top: 5mm; }
+.folha-oficio-admin .oficio-admin-seguro p:not(:first-child) { margin-left: 12.5mm; }
+.folha-oficio-admin .oficio-admin-assinatura { margin-top: 8mm; text-align: center; font-size: 10pt; }
+.folha-oficio-admin .oficio-admin-assinatura span { display: block; width: 75mm; margin: 0 auto; border-top: 1px solid var(--doc-tinta); }
+
+/* Solicitação à Secretaria Municipal: A4 deitado, com as medidas do modelo (margens de 25 mm em cima e à esquerda,
+   19,5 mm à direita e 20 mm embaixo; cabeçalho a 5 mm da borda; letra 11 pt, linha simples). As mesmas medidas
+   do PDF, em js/exportar/oficio-administrativo.js. */
+.folha-deitada { width: 297mm; min-height: 210mm; }
+.folha-solicitacao { padding: 5mm 19.5mm 20mm 25mm; font-size: 11pt; line-height: 1.2; }
+.folha-solicitacao .solicitacao-cabecalho { position: relative; min-height: 32.6mm; padding: 2.4em 0 2.4em 52.5mm; }
+.folha-solicitacao .solicitacao-logo { position: absolute; left: 14.2mm; top: calc(1.2em + 0.3mm); width: auto; height: 23.3mm; }
+.folha-solicitacao .solicitacao-numero { display: flex; justify-content: space-between; gap: 8mm; margin-bottom: 10pt; }
+.folha-solicitacao .solicitacao-justificado { text-align: justify; }
+.folha .solicitacao-tabela { margin-top: 1.2em; }
+.folha .solicitacao-tabela th, .folha .solicitacao-tabela td {
+  padding: 0.5mm 1.9mm;
+  border-color: var(--doc-tinta);
+  font-size: 10pt;
+  font-weight: 400;
+  line-height: 1.15;
+}
+.folha .solicitacao-tabela td { padding-top: calc(0.5mm + 5pt); }
+.folha .solicitacao-tabela th, .folha .solicitacao-tabela .solicitacao-n, .folha .solicitacao-tabela .solicitacao-turno { font-size: 8pt; }
+.folha .solicitacao-tabela .solicitacao-nome { padding-left: 3.8mm; text-align: left; }
+.folha .solicitacao-tabela .solicitacao-ra { vertical-align: bottom; }
+/* As três assinaturas, lado a lado: a posição de cada uma vem da página (a mesma do PDF), a partir da borda da folha. */
+/* No Word elas são caixas soltas: não empurram nada. Aqui ocupam só as 3 linhas de texto. */
+.folha-solicitacao .solicitacao-assinaturas { position: relative; height: 3.6em; margin: calc(2 * (1.2em + 10pt) + 6.7mm) -19.5mm 0 -25mm; }
+.folha-solicitacao .solicitacao-assinatura { position: absolute; top: 0; text-align: center; font-weight: 700; }
+.folha-solicitacao .solicitacao-pagina { position: absolute; right: 19.5mm; bottom: 10.6mm; color: var(--doc-tinta); }
+
+/* Solicitação à Escola de Saúde Pública: A4 em pé, em várias folhas, com as medidas do modelo (margens de 25,4 mm em
+   cima, 19,9 mm à direita, 17,5 mm embaixo e 22,5 mm à esquerda; cabeçalho e rodapé a 12,5 mm da borda). As mesmas do
+   PDF, em js/exportar/oficio-administrativo.js; as medidas de cada parágrafo e tabela vêm de lá. */
+.folha-escola { padding: 31.1mm 19.9mm 17.5mm 22.5mm; font-size: 11pt; line-height: 1.2; }
+.folha-escola .escola-cabecalho { position: absolute; top: 12.5mm; left: 22.5mm; padding-left: 37.7mm; }
+.folha-escola .escola-logo { position: absolute; left: 6.3mm; top: -2.6mm; width: auto; height: 20.7mm; }
+.folha-escola .escola-pagina { position: absolute; right: 19.9mm; bottom: 12.5mm; color: var(--doc-tinta); }
+.folha .escola-tabela { margin: 0 auto; }
+.folha .escola-tabela td { padding: 0.25mm 1.9mm; font-weight: 400; line-height: 1.2; vertical-align: middle; border-color: var(--doc-tinta); }
+.folha .escola-tabela .escola-fundo { background: var(--doc-azul-palido); }
+.folha .escola-sem-bordas td { border: 0; }
+/* O kit no formulário: uma caixa de texto com um item por linha. */
+.oficio-admin-form textarea {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--borda-campo);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.oficio-problemas { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
 
 /* Impressão: só as folhas, uma por página A4, com as cores do documento (o navegador tira os fundos sem isto).
    A página do ofício não tem margem: a folha ocupa a página inteira e traz as próprias margens (os 15 mm).
@@ -95,9 +213,17 @@
   @page { size: A4 portrait; }
   @page oficio { margin: 0; }
   .oficio-controles { display: none; }
+  .oficio-admin-previa > .cab-secao { display: none; }
+  .oficio-admin-previa { display: block; }
   .folhas { overflow: visible; padding: 0; }
   .folha { page: oficio; min-height: 0; margin: 0; border: 0; box-shadow: none; break-after: page; }
   .folha:last-child { break-after: auto; }
+  /* A solicitação sai em folha deitada; a altura fica a da folha (um pouco menos, para não sobrar uma página em
+     branco), para o número da página ficar no pé. */
+  @page oficio-deitado { size: A4 landscape; margin: 0; }
+  .folha.folha-deitada { page: oficio-deitado; min-height: 209mm; }
+  .folha.folha-escola { min-height: 296mm; }
+  .folha .escola-tabela .escola-fundo { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .folha table, .folha .oficio-semana tbody td { break-inside: avoid; }
   .oficio-faixa, .oficio-barra, .folha .oficio-titulo, .folha .oficio-numero, .folha .oficio-calendario td.folga {
     print-color-adjust: exact;

@@ -43,6 +43,22 @@ export function problemasNosDados(dados) {
   if (dados.cargaPeloCalendario !== undefined && typeof dados.cargaPeloCalendario !== 'boolean') {
     problemas.push('A opção "cargaPeloCalendario" não está no formato esperado.');
   }
+  // Os ofícios administrativos também são opcionais (dados salvos antes não têm): o histórico de emissões
+  // (cada uma com id e número; os alunos só por id), os padrões do formulário e os destinatários.
+  const emissoesValidas = (lista) => Array.isArray(lista) && lista.every((o) => o && typeof o.id === 'string'
+    && typeof o.numero === 'string' && (o.alunoIds === undefined || textos(o.alunoIds)));
+  if (dados.oficios !== undefined && !emissoesValidas(dados.oficios)) {
+    problemas.push('A lista "oficios" não está no formato esperado.');
+  }
+  const objeto = (valor) => Boolean(valor) && typeof valor === 'object' && !Array.isArray(valor);
+  if (dados.configuracaoOficios !== undefined && !objeto(dados.configuracaoOficios)) {
+    problemas.push('A configuração "configuracaoOficios" não está no formato esperado.');
+  }
+  const destinatariosValidos = (lista) => Array.isArray(lista) && lista.every((d) => objeto(d) && typeof d.id === 'string'
+    && (d.unidadeIds === undefined || textos(d.unidadeIds)));
+  if (dados.destinatariosOficios !== undefined && !destinatariosValidos(dados.destinatariosOficios)) {
+    problemas.push('A lista "destinatariosOficios" não está no formato esperado.');
+  }
   // Os períodos também são opcionais (dados salvos antes não têm). Se existirem, cada um tem id e nome,
   // e todo módulo e toda turma é de um deles (senão, eles não apareceriam em nenhuma tela).
   if (dados.periodos !== undefined) {

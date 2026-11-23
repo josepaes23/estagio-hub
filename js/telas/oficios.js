@@ -1,13 +1,13 @@
-// Aba "Ofícios": as escalas dos grupos no formato dos documentos da coordenação, prontas para baixar (PDF ou Word)
+// Aba "Documentos da escala": as escalas dos grupos no formato da coordenação, prontas para baixar (PDF ou Word)
 // ou imprimir. A pessoa escolhe o que exportar: um grupo, um módulo inteiro (capa + uma página por grupo) ou o
 // período inteiro (os módulos do período, cada um com a sua capa). As páginas aparecem na tela como saem no arquivo.
-// O conteúdo (e os textos no padrão) vem de oficio(), em js/dominio/oficios.js; aqui ele só é desenhado.
+// O conteúdo (e os textos no padrão) vem da regra legada oficio(), em js/dominio/oficios.js; aqui ele só é desenhado.
 // Os arquivos para baixar são montados em js/exportar/oficio.js, a partir do mesmo conteúdo.
 import { estado, dadosNaTela } from '../estado.js';
-import { DIAS, TURNOS, porId, oficio, turmaNoModulo, gruposDaTurma } from '../dominio/index.js';
-import { oficioEmPdf, oficioEmDocx } from '../exportar/oficio.js';
+import { DIAS, TURNOS, porId, oficio as documentosDaEscala, turmaNoModulo, gruposDaTurma } from '../dominio/index.js';
+import { oficioEmPdf as documentoEmPdf, oficioEmDocx as documentoEmDocx } from '../exportar/oficio.js';
 import {
-  seletor, seletorDeRodizio, focarBotaoMarcado, linhasDaInstituicao, nomesDaInstituicao, baixarArquivo,
+  seletor, seletorDeRodizio, focarBotaoMarcado, linhasDaInstituicao, nomesDaInstituicao, baixarArquivo, botaoDoTamanhoDaFolha,
 } from '../componentes.js';
 import { escapar } from '../util.js';
 
@@ -20,11 +20,11 @@ const ALCANCES = [
 // O que está escolhido, acertado para o período e o rodízio da tela: um módulo e um grupo que existam.
 // Só calcula: não muda o estado.
 function escolha(dados, ui) {
-  const alcance = ALCANCES.some((a) => a.id === ui.oficio.alcance) ? ui.oficio.alcance : 'modulo';
-  const modulo = porId(dados.modulos, ui.oficio.moduloId) || dados.modulos[0];
+  const alcance = ALCANCES.some((a) => a.id === ui.documentoDaEscala.alcance) ? ui.documentoDaEscala.alcance : 'modulo';
+  const modulo = porId(dados.modulos, ui.documentoDaEscala.moduloId) || dados.modulos[0];
   const turmaId = turmaNoModulo(dados, ui.rodizioId, modulo.id);
   const grupos = turmaId ? gruposDaTurma(dados, turmaId) : [];
-  const grupo = grupos.find((g) => g.id === ui.oficio.grupoId) || grupos[0] || null;
+  const grupo = grupos.find((g) => g.id === ui.documentoDaEscala.grupoId) || grupos[0] || null;
   return { alcance, modulo, grupos, grupo };
 }
 
@@ -38,11 +38,11 @@ function pedido(dados, ui) {
   };
 }
 
-export function telaOficios() {
+export function telaDocumentosDaEscala() {
   const { ui } = estado;
   const dados = dadosNaTela(); // só o período escolhido
   const { alcance, modulo, grupos, grupo } = escolha(dados, ui);
-  const resultado = oficio(dados, pedido(dados, ui));
+  const resultado = documentosDaEscala(dados, pedido(dados, ui));
   const problemas = resultado.modulos.flatMap((documento) => documento.problemas);
   const folhas = resultado.modulos.map((documento) => [
     documento.capa ? capa(dados, documento.capa) : '',
@@ -50,13 +50,13 @@ export function telaOficios() {
   ].join('')).join('');
 
   const seletores = [
-    campo('Exportar', seletor({ acao: 'escolher-alcance-do-oficio', rotulo: 'Exportar', marcado: alcance, opcoes: ALCANCES })),
+    campo('Exportar', seletor({ acao: 'escolher-alcance-do-documento', rotulo: 'Exportar', marcado: alcance, opcoes: ALCANCES })),
     alcance === 'periodo' ? '' : campo('Módulo', seletor({
-      acao: 'escolher-modulo-do-oficio', rotulo: 'Módulo', marcado: modulo.id,
+      acao: 'escolher-modulo-do-documento', rotulo: 'Módulo', marcado: modulo.id,
       opcoes: dados.modulos.map((m) => ({ id: m.id, texto: escapar(m.nome) })),
     })),
     alcance === 'grupo' && grupos.length ? campo('Grupo', seletor({
-      acao: 'escolher-grupo-do-oficio', rotulo: 'Grupo', marcado: grupo.id,
+      acao: 'escolher-grupo-do-documento', rotulo: 'Grupo', marcado: grupo.id,
       opcoes: grupos.map((g) => ({ id: g.id, texto: escapar(g.id) })),
     })) : '',
   ].join('');
@@ -69,17 +69,18 @@ export function telaOficios() {
     <section class="secao oficio-controles">
       <div class="cab-secao">
         <div>
-          <h2>Ofícios</h2>
-          <p class="mudo">As escalas dos grupos no formato da coordenação, sempre com os dados de agora.</p>
+          <h2>Documentos da escala</h2>
+          <p class="mudo">As folhas entregues aos grupos, sempre com os dados atuais da escala.</p>
         </div>
         ${seletorDeRodizio(dados, ui.rodizioId)}
       </div>
       <div class="ferramentas">
         ${seletores}
         <div class="oficio-botoes">
-          <button type="button" class="btn" id="baixar-pdf" data-acao="baixar-oficio" data-formato="pdf" ${folhas ? '' : 'disabled'}>Baixar PDF</button>
-          <button type="button" class="btn sec" id="baixar-docx" data-acao="baixar-oficio" data-formato="docx" ${folhas ? '' : 'disabled'}>Baixar Word</button>
-          <button type="button" class="btn sec" id="imprimir-oficio" data-acao="imprimir-oficio" ${folhas ? '' : 'disabled'}>Imprimir</button>
+          <button type="button" class="btn" id="baixar-pdf" data-acao="baixar-documento-da-escala" data-formato="pdf" ${folhas ? '' : 'disabled'}>Baixar PDF</button>
+          <button type="button" class="btn sec" id="baixar-docx" data-acao="baixar-documento-da-escala" data-formato="docx" ${folhas ? '' : 'disabled'}>Baixar Word</button>
+          <button type="button" class="btn sec" id="imprimir-documento" data-acao="imprimir-documento-da-escala" ${folhas ? '' : 'disabled'}>Imprimir</button>
+          ${folhas ? botaoDoTamanhoDaFolha(ui.folhasEmTamanhoReal) : ''}
         </div>
       </div>
       <p class="dica">
@@ -88,7 +89,7 @@ export function telaOficios() {
       </p>
       ${avisoDeProblemas}
     </section>
-    <div class="folhas">${folhas || '<p class="mudo">Nenhuma turma neste módulo neste rodízio.</p>'}</div>`;
+    <div class="folhas${ui.folhasEmTamanhoReal ? ' tamanho-real' : ''}">${folhas || '<p class="mudo">Nenhuma turma neste módulo neste rodízio.</p>'}</div>`;
 }
 
 const campo = (rotulo, conteudo) => `<div class="campo-inline"><span class="mudo" aria-hidden="true">${rotulo}</span>${conteudo}</div>`;
@@ -96,7 +97,7 @@ const campo = (rotulo, conteudo) => `<div class="campo-inline"><span class="mudo
 // Capa: logo, faixa azul com as linhas da instituição, as linhas do ofício e a barra azul.
 function capa(dados, { linhas }) {
   return `
-    <article class="folha folha-capa" aria-label="Capa do ofício">
+    <article class="folha folha-capa" aria-label="Capa dos documentos da escala">
       <img src="img/logo-ceuma.png" alt="Logo do CEUMA" class="oficio-logo">
       <div class="oficio-faixa">${linhasDaInstituicao(dados.curso)}</div>
       <div class="oficio-linhas">${linhas.map((linha) => `<p>${escapar(linha)}</p>`).join('')}</div>
@@ -170,8 +171,8 @@ function alunos(escala) {
 
 // Os formatos de arquivo para baixar: a extensão, o tipo que o navegador precisa saber e quem monta os bytes.
 const FORMATOS = {
-  pdf: { extensao: 'pdf', tipo: 'application/pdf', montar: oficioEmPdf },
-  docx: { extensao: 'docx', tipo: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', montar: oficioEmDocx },
+  pdf: { extensao: 'pdf', tipo: 'application/pdf', montar: documentoEmPdf },
+  docx: { extensao: 'docx', tipo: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', montar: documentoEmDocx },
 };
 
 // A logo da capa, tirada da imagem que já está na tela, em JPEG (para o PDF) e em PNG (para o Word), com fundo
@@ -209,27 +210,27 @@ function coresDoDocumento() {
 }
 
 export const acoes = {
-  'escolher-alcance-do-oficio'(botao) {
-    estado.ui.oficio.alcance = botao.dataset.id;
+  'escolher-alcance-do-documento'(botao) {
+    estado.ui.documentoDaEscala.alcance = botao.dataset.id;
     estado.ui.aviso = null;
-    return () => focarBotaoMarcado('escolher-alcance-do-oficio');
+    return () => focarBotaoMarcado('escolher-alcance-do-documento');
   },
-  'escolher-modulo-do-oficio'(botao) {
-    estado.ui.oficio.moduloId = botao.dataset.id;
-    estado.ui.oficio.grupoId = null;
+  'escolher-modulo-do-documento'(botao) {
+    estado.ui.documentoDaEscala.moduloId = botao.dataset.id;
+    estado.ui.documentoDaEscala.grupoId = null;
     estado.ui.aviso = null;
-    return () => focarBotaoMarcado('escolher-modulo-do-oficio');
+    return () => focarBotaoMarcado('escolher-modulo-do-documento');
   },
-  'escolher-grupo-do-oficio'(botao) {
-    estado.ui.oficio.grupoId = botao.dataset.id;
+  'escolher-grupo-do-documento'(botao) {
+    estado.ui.documentoDaEscala.grupoId = botao.dataset.id;
     estado.ui.aviso = null;
-    return () => focarBotaoMarcado('escolher-grupo-do-oficio');
+    return () => focarBotaoMarcado('escolher-grupo-do-documento');
   },
   // Monta o arquivo do ofício que está na tela e manda o navegador baixar, sem passar pela janela de impressão.
   // O botão diz o formato em data-formato.
-  'baixar-oficio'(botao) {
+  'baixar-documento-da-escala'(botao) {
     const dados = dadosNaTela();
-    const resultado = oficio(dados, pedido(dados, estado.ui));
+    const resultado = documentosDaEscala(dados, pedido(dados, estado.ui));
     const temCapa = resultado.modulos.some((documento) => documento.capa);
     const logo = temCapa ? logoDaCapa() : null;
     const formato = FORMATOS[botao.dataset.formato] || FORMATOS.pdf;
@@ -249,8 +250,8 @@ export const acoes = {
   },
   // Abre a janela de impressão, para mandar as folhas para a impressora. Enquanto a janela está aberta, o título
   // da página é o nome do ofício ("12º PERÍODO - URGÊNCIA E EMERGÊNCIA - RODÍZIO III").
-  'imprimir-oficio'() {
-    const nome = oficio(dadosNaTela(), pedido(dadosNaTela(), estado.ui)).arquivo;
+  'imprimir-documento-da-escala'() {
+    const nome = documentosDaEscala(dadosNaTela(), pedido(dadosNaTela(), estado.ui)).arquivo;
     return () => {
       const titulo = document.title;
       window.addEventListener('afterprint', () => { document.title = titulo; }, { once: true });
@@ -258,20 +259,20 @@ export const acoes = {
       window.print();
     };
   },
-  // Atalhos da aba Escalas: "Ofício deste módulo" e "Ver ofício" de um grupo.
-  'abrir-oficio'(botao) {
-    estado.ui.aba = 'oficios';
-    estado.ui.oficio = { alcance: botao.dataset.alcance, moduloId: botao.dataset.modulo, grupoId: botao.dataset.grupo || null };
+  // Atalhos da aba Escalas: abrem as folhas do módulo ou de um grupo.
+  'abrir-documento-da-escala'(botao) {
+    estado.ui.aba = 'documentos';
+    estado.ui.documentoDaEscala = { alcance: botao.dataset.alcance, moduloId: botao.dataset.modulo, grupoId: botao.dataset.grupo || null };
     estado.ui.turnoAberto = null;
     estado.ui.aviso = null;
     try {
-      history.replaceState(null, '', '#oficios');
+      history.replaceState(null, '', '#documentos');
     } catch (erro) {
       // Sem histórico: segue sem mudar o endereço.
     }
     return () => {
       window.scrollTo(0, 0);
-      focarBotaoMarcado('escolher-alcance-do-oficio');
+      focarBotaoMarcado('escolher-alcance-do-documento');
     };
   },
 };

@@ -40,6 +40,7 @@
   --doc-tinta: #000000;
   --doc-linha: #333333;       /* bordas das tabelas */
   --doc-azul-claro: #8ed0ea;  /* fundo do título do módulo e da célula "ESCALA" */
+  --doc-azul-palido: #daeef3; /* fundo dos títulos da ficha do docente (ofício à Escola de Saúde Pública) */
   --doc-azul: #12b5ea;        /* faixa e barra da capa */
   --doc-folga: #ff0000;       /* sábados, domingos e feriados na faixa do calendário */
   --doc-sombra: rgba(0, 0, 0, .3); /* sombra da faixa e da barra da capa */
@@ -369,21 +370,49 @@ main:focus { outline: none; }
 
 /* Mensagens: ok (verde), aviso (âmbar) e erro (vermelho) ----------------- */
 
+/* A caixa sem nível, ou com o nível "aviso" (class="aviso aviso"), é âmbar. O nível "aviso" não tem regra própria:
+   uma regra .aviso.aviso valeria para toda caixa .aviso e passaria por cima do verde do "ok". */
 .aviso {
   border-radius: 6px;
   padding: 10px 14px;
-  border-left: 3px solid var(--line-strong);
-  background: var(--sunk);
+  border-left: 3px solid var(--aviso);
+  background: var(--aviso-soft);
 }
 .aviso.ok { border-left-color: var(--ok); background: var(--ok-soft); }
-.aviso.aviso { border-left-color: var(--aviso); background: var(--aviso-soft); }
 .aviso.erro { border-left-color: var(--erro); background: var(--erro-soft); }
 
-/* Mensagem da última ação, dentro do cabeçalho fixo, abaixo das abas: fica à vista mesmo com a página rolada.
+/* Mensagem da última ação, dentro do cabeçalho fixo, abaixo das abas: fica à vista mesmo com a página rolada
+   (no celular, ela vai para o pé da tela: veja o bloco seguinte).
    Sem mensagem, o espaço some. O respiro de baixo afasta a caixa do fio vermelho do cabeçalho. */
 .aviso-topo:not(:empty) { padding-bottom: 10px; }
 .aviso.com-fechar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .fechar.fechar-aviso { width: 28px; height: 28px; font-size: 20px; margin: -4px -8px -4px 0; }
+/* O texto ocupa o espaço que sobra; o "Desfazer" (depois de uma remoção) fica à direita, ao lado do "×". */
+.aviso.com-fechar > span:first-child { flex: 1; }
+.aviso .desfazer { white-space: nowrap; }
+
+/* Celular (tela estreita, ou baixa, como o celular deitado): fixo, o topo tomaria boa parte da tela. Aqui ele rola
+   junto com a página, e a mensagem da última ação vira uma barra fixa no pé da tela, por cima da página, como a
+   barra de status de uma planilha. O js/app.js mede a barra (--altura-da-mensagem), e a página ganha esse espaço
+   embaixo: o rodapé não fica escondido atrás dela, e o navegador não deixa um campo com foco atrás dela. */
+@media screen and (max-width: 560px), screen and (max-height: 500px) {
+  .topo { position: static; }
+  .aviso-topo:not(:empty) {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;                  /* acima da página, abaixo da gaveta */
+    max-width: none;
+    padding: 10px max(20px, env(safe-area-inset-right, 0px), (100% - 1240px) / 2)
+      calc(10px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px), (100% - 1240px) / 2);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  html { scroll-padding-bottom: var(--altura-da-mensagem, 0px); }
+  body { padding-bottom: var(--altura-da-mensagem, 0px); }
+}
 
 
 /* Tabelas --------------------------------------------------------------- */

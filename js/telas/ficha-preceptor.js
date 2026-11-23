@@ -2,7 +2,7 @@
 // Enquanto a ficha está aberta, o que a pessoa digita fica em ui.rascunho. Só vai para os dados ao salvar.
 import { estado, aplicar, dadosNaTela } from '../estado.js';
 import {
-  DIAS, TURNOS, SLOTS, porId, rotuloSlot, salvarPreceptor, camposExigidos, locaisQueValem, TRATAMENTOS,
+  DIAS, TURNOS, SLOTS, porId, rotuloSlot, salvarPreceptor, camposExigidos, camposParaOsOficios, locaisQueValem, TRATAMENTOS,
 } from '../dominio/index.js';
 import { gaveta, caixaDeAviso, opcoesDeModulo } from '../componentes.js';
 import { escapar, plural, primeiraMaiuscula } from '../util.js';
@@ -48,6 +48,7 @@ export function gavetaDaFicha() {
     conteudo: `
       ${temErros ? caixaDeAviso({ nivel: 'erro', texto: 'Corrija os campos marcados.' }, 'alert') : ''}
       <form id="form-ficha" data-form="salvar-preceptor" novalidate>
+        <p class="dica">Os campos marcados “(para os ofícios)” não são obrigatórios para salvar, mas o ofício à Escola de Saúde Pública precisa deles.</p>
         ${secaoDadosPessoais(ficha, erros)}
         ${secaoFormacao(ficha, erros)}
         ${secaoEndereco(ficha, erros)}
@@ -180,8 +181,8 @@ function secaoLocaisPorTurno(dados, ficha, erros) {
       : '<p class="mudo">Marque os turnos do horário primeiro.</p>';
   }
   return `
-    <div class="radios">
-      <span>Atende em outro local em algum turno?</span>
+    <div class="radios" role="radiogroup" aria-labelledby="pergunta-varios-locais">
+      <span id="pergunta-varios-locais">Atende em outro local em algum turno?</span>
       <label><input type="radio" id="f-varios-locais-nao" name="variosLocais" value="nao" ${variosLocais ? '' : 'checked'}
         data-mudar="atualizar-ficha"> Não</label>
       <label><input type="radio" id="f-varios-locais-sim" name="variosLocais" value="sim" ${variosLocais ? 'checked' : ''}
@@ -222,6 +223,8 @@ function gradeDeHorario(modulo, ficha, erros) {
     </div>`;
 }
 
+// As opções Não/Sim têm id, para o foco voltar à opção marcada depois do redesenho (como em "Atende em outro
+// local"), e a pergunta dá nome ao grupo de opções: o leitor de tela lê a pergunta junto com a opção.
 function secaoVinculoComSes(ficha, erros) {
   const trabalha = ficha.ses.trabalha;
   const camposDaSes = `
@@ -234,10 +237,10 @@ function secaoVinculoComSes(ficha, erros) {
   return `
     <fieldset>
       <legend>Vínculo com a SES</legend>
-      <div class="radios">
-        <span>Trabalha em unidade de saúde da SES?</span>
-        <label><input type="radio" name="ses" value="nao" ${trabalha ? '' : 'checked'} data-mudar="atualizar-ficha"> Não</label>
-        <label><input type="radio" name="ses" value="sim" ${trabalha ? 'checked' : ''} data-mudar="atualizar-ficha"> Sim</label>
+      <div class="radios" role="radiogroup" aria-labelledby="pergunta-ses">
+        <span id="pergunta-ses">Trabalha em unidade de saúde da SES?</span>
+        <label><input type="radio" id="f-ses-nao" name="ses" value="nao" ${trabalha ? '' : 'checked'} data-mudar="atualizar-ficha"> Não</label>
+        <label><input type="radio" id="f-ses-sim" name="ses" value="sim" ${trabalha ? 'checked' : ''} data-mudar="atualizar-ficha"> Sim</label>
       </div>
       ${trabalha ? camposDaSes : ''}
     </fieldset>`;
@@ -257,11 +260,16 @@ function marcaDeObrigatorio(nome, { paraLeitor = false } = {}) {
   return ` <span class="pequeno"${paraLeitor ? '' : ' aria-hidden="true"'}>(obrigatório)</span>`;
 }
 
+// "(para os ofícios)" ao lado do rótulo: campos que não impedem salvar, mas que o ofício à Escola de Saúde Pública pede.
+// O leitor de tela lê o texto (não há outro jeito de ele saber).
+const PARA_OS_OFICIOS = new Set(camposParaOsOficios());
+const marcaParaOsOficios = (nome) => (PARA_OS_OFICIOS.has(nome) ? ' <span class="pequeno">(para os ofícios)</span>' : '');
+
 // Um campo com rótulo em cima e, se houver, a mensagem de erro embaixo.
 function campo(nome, rotulo, erros, controle) {
   return `
     <div class="campo ${erros[nome] ? 'com-erro' : ''}">
-      <label for="f-${nome}">${rotulo}${marcaDeObrigatorio(nome)}</label>
+      <label for="f-${nome}">${rotulo}${marcaDeObrigatorio(nome)}${marcaParaOsOficios(nome)}</label>
       ${controle}
       ${mensagemDeErro(nome, erros)}
     </div>`;

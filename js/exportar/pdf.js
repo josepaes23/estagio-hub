@@ -12,6 +12,7 @@
 // que tem as mesmas larguras). Por isso o arquivo fica pequeno e o texto pode ser selecionado e pesquisado.
 
 export const A4 = { largura: 595.28, altura: 841.89 }; // folha A4 em pé, em pontos
+export const A4_PAISAGEM = { largura: A4.altura, altura: A4.largura };
 export const mm = (milimetros) => milimetros * 72 / 25.4; // milímetros → pontos
 
 // Tabela de letras do PDF (WinAnsi): os códigos 32 a 126 e 160 a 255 são os mesmos do Unicode;
@@ -57,16 +58,16 @@ const cor = (texto) => [1, 3, 5]
   .join(' ');
 
 // Os comandos de uma página, na língua do PDF. O PDF conta a altura de baixo para cima: por isso o "A4.altura - y".
-function conteudoDaPagina(comandos, temImagem) {
+function conteudoDaPagina(comandos, temImagem, tamanhoPagina) {
   return comandos.map((comando) => {
     if (comando.tipo === 'texto') {
       const letras = codigos(comando.texto);
       if (!letras.length) return '';
       const fonte = comando.negrito ? 'F2' : 'F1';
       return `${cor(comando.cor || '#000000')} rg BT /${fonte} ${numero(comando.tamanho)} Tf `
-        + `${numero(comando.x)} ${numero(A4.altura - comando.y)} Td <${letras.map((codigo) => hex(codigo)).join('')}> Tj ET`;
+        + `${numero(comando.x)} ${numero(tamanhoPagina.altura - comando.y)} Td <${letras.map((codigo) => hex(codigo)).join('')}> Tj ET`;
     }
-    const caixa = `${numero(comando.x)} ${numero(A4.altura - comando.y - comando.altura)}`;
+    const caixa = `${numero(comando.x)} ${numero(tamanhoPagina.altura - comando.y - comando.altura)}`;
     if (comando.tipo === 'retangulo') {
       const medidas = `${caixa} ${numero(comando.largura)} ${numero(comando.altura)} re`;
       return [
@@ -85,7 +86,7 @@ function conteudoDaPagina(comandos, temImagem) {
 //   titulo: aparece na aba do leitor de PDF
 //   paginas: uma lista de comandos para cada página
 //   imagem: { jpeg (bytes de um arquivo JPEG), largura, altura (em pontos da imagem) }, para os comandos 'imagem'
-export function montarPdf({ titulo = '', paginas, imagem = null }) {
+export function montarPdf({ titulo = '', paginas, imagem = null, tamanhoPagina = A4 }) {
   // Um PDF é uma lista de "objetos" numerados: 1 o catálogo, 2 a lista de páginas, 3 e 4 as letras,
   // 5 os dados do arquivo (título), 6 a imagem (se houver) e, depois, dois por página (a página e o desenho dela).
   const primeiroDasPaginas = imagem ? 7 : 6;
@@ -108,9 +109,9 @@ export function montarPdf({ titulo = '', paginas, imagem = null }) {
     });
   }
   paginas.forEach((comandos, i) => {
-    objetos.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4.largura} ${A4.altura}] `
+    objetos.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${tamanhoPagina.largura} ${tamanhoPagina.altura}] `
       + `/Resources << ${recursos} >> /Contents ${numeroDaPagina(i) + 1} 0 R >>`);
-    objetos.push({ dicionario: '', bytes: bytesDe(conteudoDaPagina(comandos, Boolean(imagem))) });
+    objetos.push({ dicionario: '', bytes: bytesDe(conteudoDaPagina(comandos, Boolean(imagem), tamanhoPagina)) });
   });
 
   // O arquivo: o cabeçalho, os objetos e, no fim, a tabela com o endereço (em bytes) de cada objeto.

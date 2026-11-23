@@ -11,15 +11,25 @@
   vertical-align: middle;
 }
 
-/* Lista "Precisa de atenção": nível | texto | botão Abrir. */
+/* Lista "Precisa de atenção": uma caixa só, dividida por assunto, como as linhas de grupo de uma planilha. Cada assunto
+   tem um subtítulo no estilo do cabeçalho das tabelas e, embaixo, as linhas nível | texto | botão Abrir. */
 .pendencias {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
+  overflow: hidden;              /* o fundo dos subtítulos acompanha os cantos arredondados */
 }
+.pendencias-assunto + .pendencias-assunto { border-top: 1px solid var(--line); }
+.pendencias h4 {
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--sunk);
+  border-bottom: 1px solid var(--line);
+}
+.pendencias h4 .mudo { font-weight: 400; }
+.pendencias ul { list-style: none; margin: 0; padding: 0; }
 .pendencias li {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr) auto;

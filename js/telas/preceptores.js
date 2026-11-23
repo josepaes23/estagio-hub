@@ -1,7 +1,7 @@
 // Cadastros > Preceptores: a lista do período escolhido, com filtro por módulo e busca por nome ou CRM.
 // A ficha de cada preceptor abre numa gaveta (telas/ficha-preceptor.js).
 import { estado, dadosNaTela } from '../estado.js';
-import { porId, porNome, camposFaltando, descreverDias, locaisQueValem } from '../dominio/index.js';
+import { porId, porNome, camposFaltando, faltaParaOsOficios, descreverDias, locaisQueValem } from '../dominio/index.js';
 import { opcoesDeModulo } from '../componentes.js';
 import { escapar, plural, semAcento } from '../util.js';
 
@@ -57,9 +57,15 @@ function linhaDoPreceptor(dados, preceptor) {
   const unidade = porId(dados.unidades, preceptor.unidadeId);
   const faltam = camposFaltando(preceptor);
   const crm = preceptor.crm ? `CRM-MA ${escapar(preceptor.crm)}` : 'Sem CRM';
-  const situacao = faltam.length
-    ? `<span class="txt-aviso">Falta ${escapar(faltam.join(', '))}</span>`
-    : '<span class="mudo">Completo</span>';
+  // O que a ficha exige para salvar vem primeiro; o que só os ofícios pedem (matrícula, endereço...) vem depois.
+  const paraOsOficios = faltaParaOsOficios(preceptor);
+  let situacao = '<span class="mudo">Completo</span>';
+  if (faltam.length) {
+    situacao = `<span class="txt-aviso">Falta ${escapar(faltam.join(', '))}</span>${paraOsOficios.length
+      ? `<span class="sub">Para os ofícios: ${escapar(paraOsOficios.join(', '))}</span>` : ''}`;
+  } else if (paraOsOficios.length) {
+    situacao = `<span class="txt-aviso">Falta para os ofícios: ${escapar(paraOsOficios.join(', '))}</span>`;
+  }
 
   return `
     <tr>

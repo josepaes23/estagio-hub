@@ -76,6 +76,32 @@ export function focarBotaoMarcado(acao) {
   if (botao) botao.focus();
 }
 
+// Rola a página até o elemento, com um respiro em cima. No computador o topo da página fica fixo e cobriria o
+// elemento, então a altura dele é descontada; no celular o topo rola junto com a página e não entra na conta.
+export function rolarAte(elemento) {
+  const topo = document.querySelector('.topo');
+  const topoFixo = topo && getComputedStyle(topo).position === 'sticky';
+  window.scrollTo(0, elemento.getBoundingClientRect().top + window.scrollY - (topoFixo ? topo.offsetHeight : 0) - 12);
+}
+
+// Folhas A4 (prévia dos ofícios e documentos da escala) mais largas que a tela aparecem encolhidas para caber, inteiras
+// (css/oficios.css, só na tela: o papel, o PDF e o Word não mudam). Aqui se calcula quanto encolher cada grupo de folhas:
+// a largura disponível dividida pela largura da folha mais larga (a deitada é mais larga). O js/app.js chama depois de
+// cada desenho e quando a largura da página muda. A largura da folha vem do estilo calculado, que não muda com o zoom.
+export function ajustarFolhas() {
+  document.querySelectorAll('.folhas').forEach((folhas) => {
+    const larguras = [...folhas.querySelectorAll('.folha')].map((folha) => parseFloat(getComputedStyle(folha).width) || 0);
+    const maior = Math.max(0, ...larguras);
+    const escala = maior ? Math.min(1, folhas.clientWidth / maior) : 1;
+    folhas.style.setProperty('--escala-da-folha', String(escala));
+    folhas.classList.toggle('encolhe', escala < 1);
+  });
+}
+
+// Botão que troca entre a folha encolhida e o tamanho real. Só aparece quando as folhas estão encolhidas (css/oficios.css).
+export const botaoDoTamanhoDaFolha = (tamanhoReal) => `<button type="button" class="btn sec pequeno botao-tamanho-da-folha"
+  id="tamanho-da-folha" data-acao="tamanho-da-folha">${tamanhoReal ? 'Encolher para caber na tela' : 'Ver em tamanho real'}</button>`;
+
 // Fileira de botões em que só um fica marcado (rodízio, módulo, turma...).
 // Cada opção é { id, texto }. O texto pode ter HTML, então escape antes o que vier dos dados.
 export function seletor({ acao, rotulo, opcoes, marcado }) {
@@ -100,13 +126,15 @@ export function seletorDeRodizio(dados, rodizioId) {
 
 // Caixa de mensagem colorida. aviso = { nivel: 'ok' | 'aviso' | 'erro', texto }.
 // papel: 'status' para mensagens comuns, 'alert' para erros que o leitor de tela deve anunciar na hora.
-// Com { fechar: true }, a caixa ganha um "×" para fechar a mensagem.
-export function caixaDeAviso(aviso, papel, { fechar = false } = {}) {
+// Com { fechar: true }, a caixa ganha um "×" para fechar a mensagem; com { desfazer: true }, também um "Desfazer"
+// (depois de uma remoção que pode ser desfeita: ver aplicarComDesfazer, em js/estado.js).
+export function caixaDeAviso(aviso, papel, { fechar = false, desfazer = false } = {}) {
   const role = papel ? ` role="${papel}"` : '';
   const texto = escapar(aviso.texto);
   if (!fechar) return `<div class="aviso ${aviso.nivel}"${role}>${texto}</div>`;
+  const botaoDesfazer = desfazer ? '<button type="button" class="link desfazer" data-acao="desfazer">Desfazer</button>' : '';
   const botao = '<button type="button" class="fechar fechar-aviso" data-acao="fechar-aviso" aria-label="Fechar mensagem">×</button>';
-  return `<div class="aviso ${aviso.nivel} com-fechar"${role}><span>${texto}</span>${botao}</div>`;
+  return `<div class="aviso ${aviso.nivel} com-fechar"${role}><span>${texto}</span>${botaoDesfazer}${botao}</div>`;
 }
 
 // Painel que abre pela direita, por cima da página. Os textos já devem vir escapados.

@@ -2,7 +2,7 @@
 // Cada emissão guarda uma "assinatura": um resumo curto do conteúdo da relação, sem os dados pessoais
 // (veja resumo() em comum.js). Se a escala muda depois, a assinatura deixa de bater e a relação
 // aparece como desatualizada.
-import { porId, porNome, copiar, resumo } from './comum.js';
+import { porId, porNome, copiar, resumo, nomeDeArquivo } from './comum.js';
 import { TURNOS, SLOTS, descreverDias, rotuloSlot } from './calendario.js';
 import { alunosDoGrupoNoRodizio } from './turmas.js';
 import { locaisQueValem } from './preceptores.js';
@@ -98,6 +98,14 @@ const assinatura = (dados, preceptorId) => resumo(JSON.stringify(relacaoPrecepto
 
 // Versões já emitidas da relação do preceptor, da mais antiga para a mais nova.
 export const relacoesDo = (dados, preceptorId) => dados.relacoes.filter((r) => r.preceptorId === preceptorId);
+
+// Nome sugerido para o PDF da relação impressa (a janela de impressão usa o título da página):
+// "Relação de alunos - Fulana - versão 2", com a última versão emitida. Sem versão emitida, sai sem a versão.
+export function nomeDoArquivoDaRelacao(dados, preceptorId) {
+  const ultima = relacoesDo(dados, preceptorId).at(-1);
+  const partes = ['Relação de alunos', porId(dados.preceptores, preceptorId).nome, ultima ? `versão ${ultima.versao}` : ''];
+  return nomeDeArquivo(partes.filter(Boolean).join(' - '));
+}
 
 // 'sem_grupos', 'nao_emitida', 'em_dia' ou 'desatualizada'.
 export function statusRelacao(dados, preceptorId) {

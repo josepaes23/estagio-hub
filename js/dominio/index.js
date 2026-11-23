@@ -20,4 +20,5 @@ export * from './atividades.js';
 export * from './escala-do-grupo.js';
 export * from './periodos.js';
 export * from './oficios.js';
+export * from './oficios-administrativos.js';
 export * from './areas.js';

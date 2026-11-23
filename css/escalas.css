@@ -26,6 +26,21 @@
   .grade th.preceptor { min-width: 140px; width: 140px; }   /* sobra mais espaço para os turnos; o nome quebra linha */
 }
 
+/* Celular: um dia por vez. O seletor de dias (Seg a Sex) aparece; a grade perde a largura mínima dos cinco dias e as
+   colunas dos outros dias somem, também para o leitor de tela. A tabela diz o dia mostrado (data-dia), e cada coluna,
+   o seu dia. No computador e no celular deitado, o seletor não aparece e a grade fica inteira. */
+.dias-da-escala { display: none; }
+@media (max-width: 560px) {
+  .dias-da-escala { display: block; }
+  .grade { min-width: 0; }
+  .grade .cel { min-width: 0; }
+  .grade[data-dia="seg"] [data-dia]:not([data-dia="seg"]),
+  .grade[data-dia="ter"] [data-dia]:not([data-dia="ter"]),
+  .grade[data-dia="qua"] [data-dia]:not([data-dia="qua"]),
+  .grade[data-dia="qui"] [data-dia]:not([data-dia="qui"]),
+  .grade[data-dia="sex"] [data-dia]:not([data-dia="sex"]) { display: none; }
+}
+
 /* Célula de um turno. */
 .cel {
   width: 100%;
@@ -106,4 +121,8 @@ td.nao-atende { background: repeating-linear-gradient(135deg, transparent 0 5px,
 .opcoes li.bloqueado { background: var(--sunk); }
 .opcao-info { display: grid; gap: 1px; min-width: 0; font-size: 14px; }
 .opcao-info b { font-size: 15px; }
-.atual { font-size: 13px; color: var(--accent); font-weight: 600; white-space: nowrap; }   /* "Neste turno" */
+.opcoes .link { white-space: nowrap; }   /* "Deixar o turno livre", ao lado do grupo do turno */
+/* Celular estreito: o "Deixar o turno livre" desce para baixo do grupo, em vez de espremer o texto dele. */
+@media (max-width: 400px) {
+  .opcoes .do-turno { flex-wrap: wrap; }
+}

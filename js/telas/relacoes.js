@@ -3,7 +3,7 @@
 import { estado, aplicar, dadosNaTela } from '../estado.js';
 import {
   porId, rotuloSlot, preceptoresDoModulo, relacaoPreceptor, relacoesDo, statusRelacao, emitirRelacao, semestreDe,
-  temVariosPeriodos, periodoDoModulo,
+  temVariosPeriodos, periodoDoModulo, nomeDoArquivoDaRelacao,
 } from '../dominio/index.js';
 import { nomeDoPreceptor, descreverTroca, opcoesDeModulo, linhasDaInstituicao } from '../componentes.js';
 import { escapar, formatarData, formatarDataHora, agora, romano } from '../util.js';
@@ -86,22 +86,29 @@ function relacaoDoPreceptor(dados, preceptor) {
 }
 
 // Diz qual versão está emitida e, se a escala mudou, mostra o botão para emitir de novo.
+// O "Imprimir" só funciona com a versão emitida e em dia: o papel é sempre a versão registrada. Sem ela, fica desligado,
+// e o texto diz qual versão emitir.
 function barraDeEmissao(dados, preceptor) {
   const emitidas = relacoesDo(dados, preceptor.id);
   const ultima = emitidas.at(-1);
   const situacao = statusRelacao(dados, preceptor.id);
+  const emDia = situacao === 'em_dia';
+  const proxima = emitidas.length + 1;
 
   let texto = 'Ainda não emitida.';
-  if (situacao === 'em_dia') texto = `Versão ${ultima.versao}, emitida em ${escapar(formatarDataHora(ultima.quando))}.`;
+  if (emDia) texto = `Versão ${ultima.versao}, emitida em ${escapar(formatarDataHora(ultima.quando))}.`;
   if (situacao === 'desatualizada') texto = `<span class="txt-aviso">A escala mudou depois da versão ${ultima.versao}.</span>`;
+  const dica = emDia ? '' : ` <span id="dica-imprimir-relacao">Emita a versão ${proxima} para imprimir.</span>`;
 
-  const botao = situacao === 'em_dia'
+  const emitir = emDia
     ? ''
-    : `<button type="button" class="btn" data-acao="emitir-relacao" data-id="${escapar(preceptor.id)}">Emitir versão ${emitidas.length + 1}</button>`;
+    : `<button type="button" class="btn" data-acao="emitir-relacao" data-id="${escapar(preceptor.id)}">Emitir versão ${proxima}</button>`;
+  const imprimir = `<button type="button" class="btn sec" id="imprimir-relacao" data-acao="imprimir-relacao" data-id="${escapar(preceptor.id)}"
+    ${emDia ? '' : 'disabled aria-describedby="dica-imprimir-relacao"'}>Imprimir</button>`;
   return `
     <div class="barra-doc">
-      <p>${texto}</p>
-      ${botao}
+      <p>${texto}${dica}</p>
+      <div class="barra-doc-botoes">${emitir}${imprimir}</div>
     </div>`;
 }
 
@@ -186,5 +193,24 @@ export const acoes = {
     const nome = nomeDoPreceptor(estado.dados, preceptorId);
     estado.ui.preceptorDaRelacao = preceptorId; // depois de emitir, a tela continua neste preceptor
     aplicar(emitirRelacao(estado.dados, preceptorId, agora()), `Versão ${versao} da relação de ${nome} emitida.`);
+    // O "Emitir" some com a versão em dia; o foco vai para o "Imprimir", que acabou de ligar.
+    return () => document.getElementById('imprimir-relacao')?.focus();
+  },
+  // Abre a janela de impressão do navegador com a relação, só se a versão emitida estiver em dia (o botão já fica
+  // desligado sem ela; aqui confere de novo). O título da página vira o nome sugerido para o PDF.
+  'imprimir-relacao'(botao) {
+    const preceptorId = botao.dataset.id;
+    const dados = dadosNaTela();
+    if (statusRelacao(dados, preceptorId) !== 'em_dia') {
+      estado.ui.aviso = { nivel: 'erro', texto: `Emita a versão ${relacoesDo(dados, preceptorId).length + 1} da relação antes de imprimir.` };
+      return null;
+    }
+    const nome = nomeDoArquivoDaRelacao(dados, preceptorId);
+    return () => {
+      const titulo = document.title;
+      window.addEventListener('afterprint', () => { document.title = titulo; }, { once: true });
+      document.title = nome;
+      window.print();
+    };
   },
 };

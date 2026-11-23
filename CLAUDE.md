@@ -1,6 +1,6 @@
 # Estágio Hub: regras para o Claude
 
-Protótipo do sistema de escalas do internato de Medicina do CEUMA. O [README.md](README.md) explica a estrutura das pastas, como o código funciona e onde mudar cada coisa. Leia o README antes de mexer no projeto.
+Protótipo de gestão das escalas e dos ofícios do internato de Medicina do CEUMA. O [README.md](README.md) explica a estrutura das pastas, como o código funciona e onde mudar cada coisa. Leia o README antes de mexer no projeto.
 
 ## Como falar comigo
 
@@ -30,6 +30,7 @@ Protótipo do sistema de escalas do internato de Medicina do CEUMA. O [README.md
 ## Segurança e dados pessoais (LGPD)
 
 - **Só dados fictícios.** Nunca coloque no projeto nomes, CPFs, R.A. de alunos, matrículas, CRMs, telefones ou e-mails reais de alunos ou preceptores. Arquivos `.pdf`, `.docx`, `.doc`, `.odt`, `.xlsx`, `.xls`, `.xlsm`, `.ods`, `.csv`, `.tsv`, `.json` (menos os de configuração, como o `package.json`) e a pasta `dados-reais/` ficam fora do git (estão no `.gitignore`). Não mude isso.
+- **Documentos reais:** para entender apenas a estrutura de arquivos DOCX ou XLSX, não abra os originais. Rode `node ferramentas/inspecionar-estrutura.js dados-reais --saida dados-reais/estrutura-sanitizada.json` e leia somente o relatório sanitizado. Para reproduzir o texto e a formatação de um modelo DOCX, use a leitura mascarada (`node ferramentas/ler-modelo-mascarado.js dados-reais 4`), que troca nomes, números e contatos por marcadores antes de mostrar.
 - **Proteger o HTML:** todo texto que vem dos dados passa por `escapar()` (de `js/util.js`) antes de entrar no HTML. Nunca coloque um dado direto num `${...}` sem `escapar()`.
 - **CPF:** não mostre o CPF em telas novas. Se precisar exibir, use `mascararCpf()`. Hoje o CPF completo não aparece em nenhuma tela: a relação de alunos (`js/telas/relacoes.js`) mostra só nome e R.A. Ele só aparece dentro do campo CPF da ficha do preceptor, onde é digitado.
 - **Segredos:** nunca escreva senhas, chaves de API ou tokens no código.

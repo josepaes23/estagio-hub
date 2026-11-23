@@ -80,7 +80,7 @@ function cartaoDoGrupo(dados, grupo, grupos) {
     : `<span class="mudo">${membros.length} de ${ALUNOS_POR_GRUPO}</span>`;
   return `
     <article class="grupo">
-      <header><h4>Grupo ${escapar(grupo.id)}</h4>${tamanho}</header>
+      <header><h3>Grupo ${escapar(grupo.id)}</h3>${tamanho}</header>
       <ul class="membros">${linhas || '<li class="mudo">Grupo vazio</li>'}</ul>
     </article>`;
 }

@@ -9,11 +9,14 @@ import {
   rodizioNaData, atualizarRodizioAtual, emAndamento, conferirSemanas, diaDaSemana, semestreDe, metaPratica,
   FERIADOS, adicionarFeriado, removerFeriado, localDoTurno, rotuloSlot,
   atividadesDe, atividadesNoTurno, adicionarAtividade, removerAtividade, avaliarGrupo,
-  relacaoPreceptor, descreverDias, emitirRelacao, emitirRelacoes, statusRelacao, relacoesDo,
+  relacaoPreceptor, descreverDias, emitirRelacao, emitirRelacoes, statusRelacao, relacoesDo, nomeDoArquivoDaRelacao,
   porId, porNome, alunosDoGrupo, grupoNoRodizio, alunosDoGrupoNoRodizio, donoDoCpf, atualizarAssinaturas,
   problemasNosDados, SLOTS, escalaDoGrupo, horarioCombinaComTurno, slotPorExtenso,
   periodosDe, dadosDoPeriodo, numeroEscala, diasDaSemanaEntre, definirCargaPeloCalendario,
   horarioCurto, oficio, areasDoModulo, areaDoGrupo, definirAreaDoGrupo, adicionarArea, removerArea,
+  candidatosDeOficio, rascunhoDeOficio, validarOficio, emitirOficio, oficiosEmitidos,
+  MODELO_SOLICITACAO_MUNICIPAL, oficioParaExportacao, MODELO_SOLICITACAO_ESCOLA, preceptoresDaSolicitacao,
+  rascunhoDaSolicitacaoAEscola, camposParaOsOficios, faltaParaOsOficios,
 } from '../js/dominio/index.js';
 import { criarDadosExemplo, criarExemploInicial } from '../js/dados-exemplo.js';
 
@@ -29,6 +32,7 @@ test('divide a turma em grupos de no máximo 4', () => {
 test('os dados de exemplo usam e-mails e telefones que não existem', () => {
   const d = criarDadosExemplo();
   assert.ok(d.preceptores.every((p) => p.email.endsWith('@exemplo.test')));
+  assert.ok(d.configuracaoOficios.emailContato.endsWith('@exemplo.test'));
   assert.ok(d.preceptores.every((p) => p.celular.startsWith('(00) ')));
   assert.ok(d.preceptores.every((p) => !p.fixo || p.fixo.startsWith('(00) ')));
 });
@@ -56,6 +60,7 @@ test('o grupo tem 4 alunos de costume e aceita até 6 em casos especiais, com av
     nivel: 'aviso',
     texto: 'O grupo C1 está com 5 alunos, acima dos 4 de costume (caso especial).',
     alvo: { aba: 'cadastros', sub: 'turmas', turmaId: 'C' },
+    assunto: 'turmas',
   });
 
   // 6º entra; o 7º é recusado.
@@ -341,6 +346,17 @@ test('a relação fica desatualizada quando a escala muda', () => {
   assert.equal(relacoesDo(d, p.id).at(-1).versao, 2);
 });
 
+test('o arquivo da relação impressa leva o preceptor e a última versão emitida, sem caracteres que o Windows recusa', () => {
+  let d = criarDadosExemplo();
+  const p = doModulo(d, 'go')[0];
+  d = { ...d, preceptores: d.preceptores.map((x) => (x.id === p.id ? { ...x, nome: 'Ana/Lima: "Teste"' } : x)) };
+  assert.equal(nomeDoArquivoDaRelacao(d, p.id), 'Relação de alunos - Ana-Lima- -Teste-');
+  d = emitirRelacao(d, p.id, 'ontem').dados;
+  assert.equal(nomeDoArquivoDaRelacao(d, p.id), 'Relação de alunos - Ana-Lima- -Teste- - versão 1');
+  d = emitirRelacao(d, p.id, 'hoje').dados;
+  assert.equal(nomeDoArquivoDaRelacao(d, p.id), 'Relação de alunos - Ana-Lima- -Teste- - versão 2');
+});
+
 test('a relação emitida guarda só um resumo, sem dados pessoais', () => {
   let d = criarDadosExemplo();
   const p = doModulo(d, 'go')[1];
@@ -459,23 +475,28 @@ test('avisa quando as semanas do rodízio não batem com as datas', () => {
   const errado = { ...d, rodizios: d.rodizios.map((r) => (r.id === 'r2' ? { ...r, semanas: 5 } : r)) };
   assert.deepEqual(conferirSemanas(errado), ['O rodízio 2 está com 5 semanas, mas as datas (17/09 a 29/10) dão 6.']);
   const pendencia = pendencias(errado, 'r3').find((p) => p.texto.startsWith('O rodízio 2 está com'));
-  assert.deepEqual({ nivel: pendencia.nivel, alvo: pendencia.alvo }, { nivel: 'erro', alvo: { aba: 'cadastros', sub: 'periodo' } });
+  assert.deepEqual({ nivel: pendencia.nivel, alvo: pendencia.alvo, assunto: pendencia.assunto }, { nivel: 'erro', alvo: { aba: 'cadastros', sub: 'periodo' }, assunto: 'periodo' });
 });
 
 test('avisa os turnos com grupo que caem em feriado, sem mudar a conta de horas', () => {
   const d = criarDadosExemplo();
   const avisos = pendencias(d, 'r3').filter((p) => p.texto.includes('feriado'));
-  assert.deepEqual(avisos.map((p) => p.texto.split(':')[0]),
+  assert.deepEqual(avisos.map((p) => p.texto.split(' cai em ')[0]),
     ['Finados (seg 02/11)', 'Dia da Consciência Negra (sex 20/11)', 'Nossa Senhora da Conceição (ter 08/12)']);
   // Os feriados de cada rodízio seguem o Calendário Acadêmico 2026 de Medicina (inclui os de São Luís).
-  const doRodizio = (rodizioId) => pendencias(d, rodizioId).filter((p) => p.texto.includes('feriado')).map((p) => p.texto.split(':')[0]);
+  const doRodizio = (rodizioId) => pendencias(d, rodizioId).filter((p) => p.texto.includes('feriado')).map((p) => p.texto.split(' cai em ')[0]);
   assert.deepEqual(doRodizio('r1'), ['Independência do Brasil (seg 07/09)', 'Aniversário de São Luís (ter 08/09)']);
   assert.deepEqual(doRodizio('r2'), ['Nossa Senhora Aparecida (seg 12/10)', 'Dia do Professor (qui 15/10)']);
   const naSegunda = d.alocacoes.filter((a) => a.rodizioId === 'r3' && a.slot.startsWith('seg-'));
   const gruposNaSegunda = new Set(naSegunda.map((a) => a.grupoId)).size;
-  assert.equal(avisos[0].texto,
-    `Finados (seg 02/11): ${naSegunda.length} turnos com grupo nesse dia, de ${gruposNaSegunda} grupos. Confira se a meta de horas já desconta o feriado.`);
-  assert.deepEqual({ nivel: avisos[0].nivel, alvo: avisos[0].alvo }, { nivel: 'aviso', alvo: { aba: 'escalas', rodizioId: 'r3' } });
+  assert.equal(avisos[0].texto, `Finados (seg 02/11) cai em dia de estágio de ${gruposNaSegunda} grupos (${naSegunda.length} turnos). `
+    + 'Confira se a meta de horas já desconta o feriado ou, em Cadastros → Período e rodízios, ligue “Contar a carga horária pelo calendário”.');
+  // O "Abrir" leva a Cadastros → Período e rodízios, onde ficam os feriados e a opção da carga pelo calendário.
+  assert.deepEqual({ nivel: avisos[0].nivel, alvo: avisos[0].alvo }, { nivel: 'aviso', alvo: { aba: 'cadastros', sub: 'periodo' } });
+  // Com um grupo só, num turno só, no singular.
+  const primeiro = naSegunda[0];
+  const umSo = { ...d, alocacoes: d.alocacoes.filter((a) => a === primeiro || !(a.rodizioId === 'r3' && a.slot.startsWith('seg-'))) };
+  assert.ok(pendencias(umSo, 'r3').some((p) => p.texto.startsWith('Finados (seg 02/11) cai em dia de estágio de 1 grupo (1 turno). ')));
   assert.equal(cargaGrupo(d, 'r3', 'B1').total, 240); // a conta de horas não muda
   assert.equal(diaDaSemana('2026-11-15'), null); // Proclamação da República cai num domingo: não tem turno
   assert.equal(diaDaSemana('2026-11-02'), 'seg');
@@ -664,6 +685,7 @@ test('turno de preceptor no horário de uma atividade fixa vira erro no painel, 
     nivel: 'erro',
     texto: `O grupo A3 está com ${preceptor.nome} no horário de Prática simulada (${rotuloSlot(turnoDoA3.slot)}).`,
     alvo: { aba: 'escalas', rodizioId: 'r3', moduloId: 'cm', preceptorId: preceptor.id, slot: turnoDoA3.slot },
+    assunto: 'escalas',
   });
   // O turno que tem preceptor e atividade ao mesmo tempo conta uma vez só.
   assert.equal(cargaGrupo(d, 'r3', 'A3').turnos, cargaGrupo(base, 'r3', 'A3').turnos);
@@ -794,7 +816,7 @@ test('atividade fixa com horário de outro turno entra, mas avisa na hora e no p
   assert.equal(errada.ok, true);
   assert.equal(errada.alerta, texto);
   assert.deepEqual(pendencias(errada.dados, 'r3').find((p) => p.texto.startsWith('A atividade')), {
-    nivel: 'aviso', texto, alvo: { aba: 'cadastros', sub: 'periodo' },
+    nivel: 'aviso', texto, alvo: { aba: 'cadastros', sub: 'periodo' }, assunto: 'periodo',
   });
 
   // Horário certo, ou sem horário (vale o do turno no módulo): sem aviso.
@@ -814,8 +836,8 @@ test('o painel avisa quando o horário da manhã ou da tarde de um módulo está
 
   const trocado = { ...d, modulos: d.modulos.map((m) => (m.id === 'cm' ? { ...m, horarios: { m: '13:00–17:00', t: '07:00–11:00' } } : m)) };
   assert.deepEqual(doHorario(trocado), [
-    { nivel: 'aviso', texto: 'Em Clínica Médica, o horário da manhã é 13:00–17:00, que é horário de tarde.', alvo: { aba: 'cadastros', sub: 'periodo' } },
-    { nivel: 'aviso', texto: 'Em Clínica Médica, o horário da tarde é 07:00–11:00, que é horário de manhã.', alvo: { aba: 'cadastros', sub: 'periodo' } },
+    { nivel: 'aviso', texto: 'Em Clínica Médica, o horário da manhã é 13:00–17:00, que é horário de tarde.', alvo: { aba: 'cadastros', sub: 'periodo' }, assunto: 'periodo' },
+    { nivel: 'aviso', texto: 'Em Clínica Médica, o horário da tarde é 07:00–11:00, que é horário de manhã.', alvo: { aba: 'cadastros', sub: 'periodo' }, assunto: 'periodo' },
   ]);
 });
 
@@ -941,7 +963,7 @@ test('com a opção ligada, a carga do grupo é contada pelo calendário, sem os
   // Terça, quarta e quinta de manhã; segunda e quarta à tarde; sexta à tarde: 5 + 6 + 6 + 5 + 6 + 6 = 34 turnos × 4 h.
   assert.ok(pendencias(ligada.dados, 'r3').some((p) => p.texto === 'O grupo C9 fecha 136 h de 200 h práticas em Atenção Básica 1 (faltam 64 h).'));
   // O aviso de feriado passa a dizer que os turnos já estão fora da carga.
-  assert.ok(pendencias(ligada.dados, 'r3').some((p) => p.texto.startsWith('Finados (seg 02/11):') && p.texto.endsWith('Esses turnos já estão fora da carga horária.')));
+  assert.ok(pendencias(ligada.dados, 'r3').some((p) => p.texto === `Finados (seg 02/11) cai em dia de estágio de ${new Set(ligada.dados.alocacoes.filter((a) => a.rodizioId === 'r3' && a.slot.startsWith('seg-')).map((a) => a.grupoId)).size} grupos (${ligada.dados.alocacoes.filter((a) => a.rodizioId === 'r3' && a.slot.startsWith('seg-')).length} turnos). Esses turnos já estão fora da carga horária.`));
 
   // Desligar volta à conta por semanas.
   assert.equal(cargaGrupo(definirCargaPeloCalendario(ligada.dados, false).dados, 'r3', 'A1').total, 240);
@@ -974,7 +996,7 @@ test('a relação de alunos também conta pelo calendário, e as já emitidas ap
   assert.ok(problemasNosDados({ ...d, cargaPeloCalendario: 'sim' }).some((x) => x.includes('"cargaPeloCalendario"')));
 });
 
-// Ofícios: as escalas dos grupos no formato dos PDFs da coordenação (capa + "ESCALA 01" por grupo).
+// Documentos da escala: folhas dos grupos no formato da coordenação (capa + "ESCALA 01" por grupo).
 
 test('o horário do ofício sai no padrão da coordenação', () => {
   assert.equal(horarioCurto('07:00–11:00'), '07-11H');
@@ -1140,6 +1162,7 @@ test('o ofício do Eletivo mostra a área de cada grupo no título, e o painel a
   assert.deepEqual(eletivoSemArea.problemas, ['Escala 05 (grupo J5): sem área escolhida no Eletivo.']);
   assert.deepEqual(pendencias(semArea, 'r3').find((p) => p.texto.includes('sem área')), {
     nivel: 'aviso', texto: 'O grupo J5 está no Eletivo sem área escolhida.', alvo: { aba: 'escalas', rodizioId: 'r3', moduloId: 'el' },
+    assunto: 'escalas',
   });
 });
 
@@ -1283,13 +1306,378 @@ test('cada pendência diz o problema e leva ao lugar certo', () => {
     nivel: 'erro',
     texto: 'O grupo A2 está com Patrícia Lago e Renata Melo ao mesmo tempo (Qua manhã).',
     alvo: { aba: 'escalas', rodizioId: 'r3', moduloId: 'cm', preceptorId: 'p45', slot: 'qua-m' },
+    assunto: 'escalas',
   });
   assert.deepEqual(achar('1 aluno está sem escala'), {
     nivel: 'erro',
     texto: '1 aluno está sem escala: Bruno Barros Teixeira.',
     alvo: { aba: 'cadastros', sub: 'turmas', turmaId: 'C' },
+    assunto: 'turmas',
   });
   assert.deepEqual(achar('Cláudia Serra tem o grupo B5').alvo, { aba: 'escalas', rodizioId: 'r3', moduloId: 'go', preceptorId: 'p1', slot: 'sex-m' });
   assert.equal(achar('O grupo C9 fecha').texto, 'O grupo C9 fecha 144 h de 200 h práticas em Atenção Básica 1 (faltam 56 h).');
   assert.deepEqual(achar('Cadastro de Raimundo Campos').alvo, { aba: 'cadastros', sub: 'preceptores', ficha: 'p4' });
+});
+
+test('cada pendência traz o assunto, para o painel agrupar a lista', () => {
+  let d = criarDadosExemplo();
+  // Uma relação emitida e depois mudada, para aparecer o aviso da relação.
+  const p = doModulo(d, 'go')[0];
+  d = emitirRelacao(d, p.id, 'ontem').dados;
+  d = trocarPreceptor(d, { rodizioId: 'r3', preceptorId: p.id, slot: 'qua-m' }, doModulo(d, 'go')[16].id, 'hoje').dados;
+  const lista = pendencias(d, 'r3');
+  const assuntoDe = (inicio) => lista.find((p2) => p2.texto.startsWith(inicio))?.assunto;
+  assert.equal(assuntoDe('Cláudia Serra tem o grupo B5'), 'escalas'); // turno fora do horário do preceptor
+  assert.equal(assuntoDe('O grupo C9 fecha'), 'carga');
+  assert.equal(assuntoDe('Finados'), 'carga');
+  assert.equal(assuntoDe('Cadastro de Raimundo Campos'), 'preceptores');
+  assert.equal(assuntoDe('A relação de alunos de'), 'relacoes');
+  const ASSUNTOS = ['periodo', 'escalas', 'turmas', 'carga', 'preceptores', 'relacoes'];
+  assert.deepEqual(lista.filter((p2) => !ASSUNTOS.includes(p2.assunto)), []);
+});
+
+test('separa os ofícios administrativos por preceptor e local do grupo', () => {
+  const d = criarDadosExemplo();
+  const candidatos = candidatosDeOficio(d, 'r3', 'B1');
+
+  assert.ok(candidatos.length > 1);
+  assert.equal(new Set(candidatos.map((c) => c.id)).size, candidatos.length);
+  assert.ok(candidatos.every((c) => c.grupoId === 'B1'));
+  assert.ok(candidatos.every((c) => c.preceptorId && c.unidadeId && c.setor));
+  assert.ok(candidatos.every((c) => c.totalAlunos === alunosDoGrupoNoRodizio(d, 'B1', 'r3').length));
+  assert.ok(candidatos.every((c) => ['MATUTINO', 'VESPERTINO', 'MATUTINO E VESPERTINO'].includes(c.turno)));
+});
+
+test('monta o rascunho do ofício de autorização com dados da escala e da configuração', () => {
+  const d = criarDadosExemplo();
+  const candidato = candidatosDeOficio(d, 'r3', 'B1')[0];
+  const rascunho = rascunhoDeOficio(d, {
+    rodizioId: 'r3', grupoId: 'B1', candidatoId: candidato.id, data: '2026-11-17',
+  });
+
+  assert.equal(rascunho.modelo, 'autorizacao-estagio');
+  assert.match(rascunho.numero, /^\d{3}\/2026$/);
+  assert.equal(rascunho.data, '2026-11-17');
+  assert.equal(rascunho.grupoId, 'B1');
+  assert.equal(rascunho.preceptor, candidato.preceptor);
+  assert.equal(rascunho.crm, candidato.crm);
+  assert.equal(rascunho.unidade, candidato.unidade);
+  assert.equal(rascunho.setor, candidato.setor);
+  assert.equal(rascunho.totalAlunos, candidato.totalAlunos);
+  assert.equal(rascunho.inicio, '2026-10-30');
+  assert.equal(rascunho.fim, '2026-12-11');
+  assert.equal(rascunho.curso, 'MEDICINA');
+  assert.deepEqual(validarOficio(rascunho), {});
+});
+
+test('valida e registra uma emissão sem alterar os dados recebidos', () => {
+  const d = criarDadosExemplo();
+  const original = JSON.stringify(d);
+  const candidato = candidatosDeOficio(d, 'r3', 'B1')[0];
+  const rascunho = rascunhoDeOficio(d, {
+    rodizioId: 'r3', grupoId: 'B1', candidatoId: candidato.id, data: '2026-11-17',
+  });
+
+  assert.equal(emitirOficio(d, { ...rascunho, destinatarioOrgao: '' }, '2026-11-17T12:00:00').ok, false);
+  const resultado = emitirOficio(d, rascunho, '2026-11-17T12:00:00');
+  assert.equal(resultado.ok, true);
+  assert.equal(JSON.stringify(d), original);
+  assert.equal(oficiosEmitidos(d).length, 0);
+  assert.equal(oficiosEmitidos(resultado.dados).length, 1);
+  assert.equal(resultado.oficio.emitidoEm, '2026-11-17T12:00:00');
+  assert.equal(resultado.oficio.totalAlunos, rascunho.totalAlunos);
+  assert.equal(resultado.oficio.alunos, undefined); // o histórico não duplica nomes nem R.A.
+  assert.equal(resultado.dados.configuracaoOficios.proximoNumero, d.configuracaoOficios.proximoNumero + 1);
+  assert.equal(resultado.dados.configuracaoOficios.coordenador, rascunho.coordenador);
+  assert.equal(resultado.dados.destinatariosOficios.find((item) => item.id === rascunho.destinatarioId).responsavel, rascunho.destinatarioNome);
+
+  const repetido = emitirOficio(resultado.dados, rascunho, '2026-11-17T13:00:00');
+  assert.equal(repetido.ok, false);
+  assert.equal(repetido.erros.numero, 'O ofício 031/2026 já foi emitido.');
+  assert.equal(repetido.dados, resultado.dados);
+});
+
+test('a numeração dos ofícios recomeça quando muda o ano', () => {
+  const d = criarDadosExemplo();
+  const candidato = candidatosDeOficio(d, 'r3', 'B1')[0];
+  const rascunho = rascunhoDeOficio(d, {
+    rodizioId: 'r3', grupoId: 'B1', candidatoId: candidato.id, data: '2027-01-10',
+  });
+  assert.equal(rascunho.numero, '001/2027');
+  const emitido = emitirOficio(d, rascunho, '2027-01-10T10:00:00');
+  assert.equal(emitido.ok, true);
+  assert.equal(emitido.dados.configuracaoOficios.ano, 2027);
+  assert.equal(emitido.dados.configuracaoOficios.proximoNumero, 2);
+});
+
+test('monta a solicitação municipal com grupo, alunos, horários e carga da escala', () => {
+  const d = criarDadosExemplo();
+  const candidato = candidatosDeOficio(d, 'r3', 'B1')[0];
+  const rascunho = rascunhoDeOficio(d, {
+    modelo: MODELO_SOLICITACAO_MUNICIPAL,
+    rodizioId: 'r3', grupoId: 'B1', candidatoId: candidato.id, data: '2026-11-19',
+  });
+
+  assert.equal(rascunho.modelo, MODELO_SOLICITACAO_MUNICIPAL);
+  assert.equal(rascunho.grupo, 'B1');
+  assert.ok(rascunho.modulo);
+  assert.ok(rascunho.dias);
+  assert.ok(rascunho.horario);
+  assert.ok(rascunho.cargaTotal > 0);
+  assert.ok(rascunho.cargaMatutina >= 0);
+  assert.ok(rascunho.cargaVespertina >= 0);
+  assert.deepEqual(rascunho.alunos, alunosDoGrupoNoRodizio(d, 'B1', 'r3').map((aluno) => ({
+    id: aluno.id, nome: aluno.nome, matricula: aluno.matricula,
+  })));
+  assert.deepEqual(validarOficio(rascunho), {});
+});
+
+test('a solicitação municipal num rodízio sem escala monta o rascunho vazio, sem alunos soltos, e não deixa emitir', () => {
+  const exemplo = criarDadosExemplo();
+  // Rodízio sem nenhum grupo na escala, e um aluno ainda sem grupo (grupoId vazio).
+  const d = { ...exemplo, alocacoes: [], alunos: [...exemplo.alunos, { ...exemplo.alunos[0], id: 'sem-grupo', grupoId: '' }] };
+  const rascunho = rascunhoDeOficio(d, {
+    modelo: MODELO_SOLICITACAO_MUNICIPAL, rodizioId: 'r3', grupoId: '', data: '2026-11-19',
+  });
+
+  assert.equal(rascunho.modelo, MODELO_SOLICITACAO_MUNICIPAL);
+  assert.equal(rascunho.grupo, '');
+  assert.deepEqual(rascunho.alunos, []);
+  assert.equal(rascunho.cargaTotal, 0);
+  assert.equal(rascunho.dias, '');
+  assert.ok(Object.keys(validarOficio(rascunho)).length > 0);
+});
+
+test('a solicitação municipal não pede o que não sai no papel, e a emissão não apaga os nomes salvos', () => {
+  const d = criarDadosExemplo();
+  const candidato = candidatosDeOficio(d, 'r3', 'B1')[0];
+  const rascunho = rascunhoDeOficio(d, {
+    modelo: MODELO_SOLICITACAO_MUNICIPAL, rodizioId: 'r3', grupoId: 'B1', candidatoId: candidato.id, data: '2026-11-19',
+  });
+  // As assinaturas da solicitação têm só o cargo (como no modelo), e o destinatário vai na saudação.
+  const semNomes = { ...rascunho, coordenador: '', coordenadorEstagio: '', destinatarioNome: '', destinatarioCargo: '' };
+  assert.deepEqual(validarOficio(semNomes), {});
+  // A tabela mostra o número da apólice (obrigatório); a seguradora e o vencimento não são exigidos.
+  assert.deepEqual(validarOficio({ ...semNomes, seguradora: '', vencimento: '' }), {});
+  assert.ok(validarOficio({ ...semNomes, apolice: '' }).apolice);
+  // Os cargos saem no papel: continuam obrigatórios.
+  assert.ok(validarOficio({ ...rascunho, cargoCoordenadorEstagio: '' }).cargoCoordenadorEstagio);
+
+  const emitido = emitirOficio(d, semNomes, '2026-11-19T10:00:00');
+  assert.equal(emitido.ok, true);
+  assert.equal(emitido.dados.configuracaoOficios.coordenador, d.configuracaoOficios.coordenador);
+  assert.equal(emitido.dados.configuracaoOficios.coordenadorEstagio, d.configuracaoOficios.coordenadorEstagio);
+  const destino = emitido.dados.destinatariosOficios.find((item) => item.id === rascunho.destinatarioId);
+  const antes = d.destinatariosOficios.find((item) => item.id === rascunho.destinatarioId);
+  assert.deepEqual([destino.responsavel, destino.cargo], [antes.responsavel, antes.cargo]);
+});
+
+test('o horário da solicitação vem sempre na ordem do dia: manhã antes da tarde', () => {
+  const d = criarDadosExemplo();
+  // Um preceptor com o grupo na tarde de segunda e na manhã de terça (a ordem dos turnos no texto não pode inverter).
+  const candidato = candidatosDeOficio(d, 'r3', 'B1').find((c) => c.slots.length === 1);
+  const comDois = { ...candidato, slots: ['seg-t', 'ter-m'] };
+  const preceptor = d.preceptores.find((p) => p.id === candidato.preceptorId);
+  const outros = d.alocacoes.filter((a) => !(a.rodizioId === 'r3' && a.preceptorId === preceptor.id));
+  const dados = {
+    ...d,
+    preceptores: d.preceptores.map((p) => (p.id === preceptor.id ? { ...p, horario: [...new Set([...p.horario, ...comDois.slots])], locais: undefined } : p)),
+    alocacoes: [...outros, ...comDois.slots.map((slot) => ({ rodizioId: 'r3', preceptorId: preceptor.id, slot, grupoId: 'B1' }))],
+  };
+  const [escolhido] = candidatosDeOficio(dados, 'r3', 'B1').filter((c) => c.preceptorId === preceptor.id);
+  const rascunho = rascunhoDeOficio(dados, {
+    modelo: MODELO_SOLICITACAO_MUNICIPAL, rodizioId: 'r3', grupoId: 'B1', candidatoId: escolhido.id, data: '2026-11-19',
+  });
+  assert.equal(rascunho.turno, 'MATUTINO E VESPERTINO');
+  const modulo = dados.modulos.find((m) => m.nome.toLocaleUpperCase('pt-BR') === rascunho.modulo);
+  assert.equal(rascunho.horario, `${modulo.horarios.m} / ${modulo.horarios.t}`);
+});
+
+// Solicitação à Escola de Saúde Pública (modelo do arquivo 3): um preceptor e todos os grupos dele no semestre.
+function solicitacaoAEscolaDeExemplo(dados = criarDadosExemplo()) {
+  const vista = dadosDoPeriodo(dados, 'p9');
+  const escolhido = preceptoresDaSolicitacao(vista).find((p) => vista.preceptores.find((x) => x.id === p.id).cpf);
+  return { dados, vista, preceptorId: escolhido.id, rascunho: rascunhoDaSolicitacaoAEscola(vista, { preceptorId: escolhido.id, data: '2026-11-20' }) };
+}
+
+test('a solicitação à Escola de Saúde Pública junta os grupos do preceptor no semestre', () => {
+  const { vista, preceptorId, rascunho } = solicitacaoAEscolaDeExemplo();
+  const lista = preceptoresDaSolicitacao(vista);
+  assert.ok(lista.length > 0 && lista.every((p) => p.totalGrupos > 0));
+  assert.deepEqual(lista.map((p) => p.nome), lista.map((p) => p.nome).sort((a, b) => a.localeCompare(b, 'pt-BR')));
+
+  // Os grupos, as datas, as horas e os totais batem com a relação de alunos do preceptor.
+  const relacao = relacaoPreceptor(vista, preceptorId);
+  assert.equal(rascunho.modelo, MODELO_SOLICITACAO_ESCOLA);
+  assert.deepEqual(rascunho.grupos.map((g) => g.grupoId), relacao.grupos.map((g) => g.grupo));
+  assert.deepEqual(rascunho.grupos.map((g) => [g.inicio, g.fim, g.horas]), relacao.grupos.map((g) => [g.inicio, g.fim, g.horas]));
+  rascunho.grupos.forEach((grupo, i) => {
+    assert.deepEqual(grupo.alunos.map((a) => [a.nome, a.matricula, a.cpf]), relacao.grupos[i].alunos.map((a) => [a.nome, a.matricula, a.cpf]));
+    assert.ok(grupo.alunos.every((a) => a.id), 'cada aluno com o id, para o histórico');
+    assert.match(grupo.dias, /^[A-ZÇ ,]+: (MATUTINO|VESPERTINO)(; [A-ZÇ ,]+: VESPERTINO)?$/);
+  });
+  assert.deepEqual([rascunho.totalGrupos, rascunho.totalAlunos, rascunho.inicio, rascunho.fim, rascunho.semanas],
+    [relacao.totalGrupos, relacao.totalAlunos, relacao.inicio, relacao.fim, relacao.semanas]);
+  // A carga total é a soma das horas de todos os alunos; a individual, a de cada aluno.
+  assert.equal(rascunho.cargaTotal, relacao.grupos.reduce((soma, g) => soma + g.horas * g.alunos.length, 0));
+  const { min, max } = relacao.cargaIndividual;
+  assert.equal(rascunho.cargaIndividual, min === max ? `${max}h` : `${min}h a ${max}h`);
+
+  // A carta: o horário de cada turno no padrão do modelo ("07:00hs às 11:00hs").
+  const modulo = vista.modulos.find((m) => m.id === vista.preceptores.find((p) => p.id === preceptorId).moduloId);
+  const [inicioManha, fimManha] = modulo.horarios.m.split(/[–-]/);
+  if (rascunho.diasManha) assert.equal(rascunho.horarioManha, `${inicioManha}hs às ${fimManha}hs`);
+  assert.ok(rascunho.diasManha || rascunho.diasTarde);
+
+  // O docente vem da ficha do preceptor.
+  const ficha = vista.preceptores.find((p) => p.id === preceptorId);
+  ['nome', 'cpf', 'graduacao', 'crm', 'matricula', 'especialidade', 'endereco', 'bairro', 'cep', 'cidade', 'uf', 'fixo', 'celular', 'email']
+    .forEach((campo) => assert.equal(rascunho.docente[campo], ficha[campo] || '', campo));
+  assert.deepEqual(rascunho.docente.ses, ficha.ses);
+
+  // O kit da Portaria da SES/MA, como no modelo.
+  assert.equal(rascunho.kit.length, 8);
+  assert.deepEqual(rascunho.kit[3], { material: 'Face Shield', quantidade: '01 unidade – entregar para o aluno (se necessário)' });
+  assert.deepEqual(validarOficio(rascunho), {});
+
+  // Dados salvos antes (sem os padrões dos ofícios) também montam o rascunho, com o kit e o destinatário padrão.
+  const antigos = criarDadosExemplo();
+  delete antigos.configuracaoOficios;
+  const semPadroes = solicitacaoAEscolaDeExemplo(antigos).rascunho;
+  assert.equal(semPadroes.kit.length, 8);
+  assert.equal(semPadroes.destinatarioOrgao, 'À Direção da Escola de Saúde Pública do Estado do Maranhão');
+});
+
+test('a ficha diz o que falta para os ofícios, sem repetir o que ela já exige para salvar', () => {
+  assert.deepEqual(camposParaOsOficios(), ['graduacao', 'matricula', 'endereco', 'bairro', 'cep', 'cidade', 'uf']);
+  const { dados, vista, preceptorId } = solicitacaoAEscolaDeExemplo();
+  const completo = vista.preceptores.find((p) => p.id === preceptorId);
+  assert.deepEqual(faltaParaOsOficios(completo), []);
+  assert.deepEqual(faltaParaOsOficios({ ...completo, matricula: '', endereco: '  ' }), ['matrícula', 'endereço']);
+  // O CPF a ficha já exige para salvar: quem avisa é camposFaltando, e não este aviso.
+  assert.deepEqual(faltaParaOsOficios({ ...completo, cpf: '' }), []);
+  // Cada um desses campos, apagado na ficha, faz o ofício da Escola recusar.
+  camposParaOsOficios().forEach((campo) => {
+    const outro = { ...dados, preceptores: dados.preceptores.map((p) => (p.id === preceptorId ? { ...p, [campo]: '' } : p)) };
+    const rascunho = rascunhoDaSolicitacaoAEscola(dadosDoPeriodo(outro, 'p9'), { preceptorId, data: '2026-11-21' });
+    assert.ok(validarOficio(rascunho).docente, `${campo} apagado e o ofício da Escola não recusou`);
+  });
+});
+
+test('a solicitação à Escola já vem com a Portaria do kit, também onde o padrão salvo era o texto em branco', () => {
+  const PORTARIA = 'Portaria n° 1327, de 09 de julho de 2024 da SES/MA, Art. 10º';
+  assert.equal(solicitacaoAEscolaDeExemplo().rascunho.portaria, PORTARIA);
+  // Um ofício emitido antes desta mudança deixou salvo o texto com espaços em branco: ele dá lugar à Portaria.
+  const comBranco = criarDadosExemplo();
+  comBranco.configuracaoOficios = { ...comBranco.configuracaoOficios, portaria: 'Portaria n° ____, de __ de julho de ____ da SES/MA, Art. __º' };
+  assert.equal(solicitacaoAEscolaDeExemplo(comBranco).rascunho.portaria, PORTARIA);
+  // Uma Portaria editada no formulário e emitida continua sendo o padrão.
+  const outra = 'Portaria n° 2000, de 01 de março de 2027 da SES/MA, Art. 3º';
+  const editada = criarDadosExemplo();
+  editada.configuracaoOficios = { ...editada.configuracaoOficios, portaria: outra };
+  assert.equal(solicitacaoAEscolaDeExemplo(editada).rascunho.portaria, outra);
+});
+
+test('na solicitação à Escola, os alunos saem por nome e os dias de cada grupo na ordem do dia', () => {
+  const { vista, preceptorId } = solicitacaoAEscolaDeExemplo();
+  // Cadastro fora da ordem alfabética: a relação continua por nome.
+  const invertido = { ...vista, alunos: [...vista.alunos].reverse() };
+  const porNomeNoGrupo = rascunhoDaSolicitacaoAEscola(invertido, { preceptorId, data: '2026-11-20' }).grupos
+    .map((grupo) => grupo.alunos.map((aluno) => aluno.nome));
+  porNomeNoGrupo.forEach((nomes) => assert.deepEqual(nomes, [...nomes].sort((a, b) => a.localeCompare(b, 'pt-BR'))));
+
+  // Um grupo com o preceptor na tarde de sexta e na manhã de segunda: a manhã vem primeiro.
+  const rodizioId = vista.rodizios[0].id;
+  const grupoId = vista.grupos[0].id;
+  const alocacoes = [...vista.alocacoes.filter((a) => a.preceptorId !== preceptorId),
+    { id: 'z1', rodizioId, preceptorId, slot: 'sex-t', grupoId }, { id: 'z2', rodizioId, preceptorId, slot: 'seg-m', grupoId }];
+  const rascunho = rascunhoDaSolicitacaoAEscola({ ...vista, alocacoes }, { preceptorId, data: '2026-11-20' });
+  assert.equal(rascunho.grupos[0].dias, 'SEGUNDA: MATUTINO; SEXTA: VESPERTINO');
+  assert.deepEqual([rascunho.diasManha, rascunho.diasTarde], ['SEGUNDA', 'SEXTA']);
+});
+
+test('a solicitação à Escola avisa o que falta na ficha do preceptor e no cadastro dos alunos', () => {
+  const { vista, preceptorId, rascunho } = solicitacaoAEscolaDeExemplo();
+  const semDados = { ...vista, preceptores: vista.preceptores.map((p) => (p.id === preceptorId ? { ...p, cpf: '', endereco: '' } : p)) };
+  const erroDoDocente = validarOficio(rascunhoDaSolicitacaoAEscola(semDados, { preceptorId, data: '2026-11-20' })).docente;
+  assert.match(erroDoDocente, /CPF/);
+  assert.match(erroDoDocente, /endereço/);
+
+  const aluno = rascunho.grupos[0].alunos[0];
+  const alunoSemCpf = { ...vista, alunos: vista.alunos.map((a) => (a.id === aluno.id ? { ...a, cpf: '' } : a)) };
+  assert.match(validarOficio(rascunhoDaSolicitacaoAEscola(alunoSemCpf, { preceptorId, data: '2026-11-20' })).alunos, new RegExp(aluno.nome));
+
+  assert.ok(validarOficio({ ...rascunho, grupos: [] }).grupos);
+  assert.ok(validarOficio({ ...rascunho, emailContato: '' }).emailContato);
+});
+
+test('o histórico da solicitação à Escola não guarda CPF, endereço nem nomes, e o arquivo os busca no cadastro', () => {
+  const { dados, rascunho } = solicitacaoAEscolaDeExemplo();
+  const original = JSON.stringify(dados);
+  const editado = { ...rascunho, portaria: 'Portaria n° 1234, de 10 de julho de 2025 da SES/MA, Art. 5º', emailContato: 'novo@exemplo.com',
+    kit: [...rascunho.kit.slice(0, 7), { material: 'Touca', quantidade: '02 unidades/dia – entregar para o aluno' }] };
+  const resultado = emitirOficio(dados, editado, '2026-11-20T10:00:00');
+  assert.equal(resultado.ok, true);
+  assert.equal(JSON.stringify(dados), original);
+
+  const registro = resultado.oficio;
+  assert.equal(registro.modelo, MODELO_SOLICITACAO_ESCOLA);
+  assert.deepEqual(registro.grupos.map((g) => g.alunoIds), rascunho.grupos.map((g) => g.alunos.map((a) => a.id)));
+  assert.equal(registro.docente, undefined);
+  const texto = JSON.stringify(registro);
+  const pessoais = [
+    ...rascunho.grupos.flatMap((g) => g.alunos.flatMap((a) => [a.nome, a.cpf, a.matricula])),
+    rascunho.docente.cpf, rascunho.docente.endereco, rascunho.docente.email, rascunho.docente.celular,
+  ].filter(Boolean);
+  pessoais.forEach((dado) => assert.ok(!texto.includes(dado), 'o histórico não guarda dados pessoais'));
+  // As edições viram os padrões do próximo ofício; os destinatários das unidades não mudam.
+  assert.equal(resultado.dados.configuracaoOficios.portaria, editado.portaria);
+  assert.equal(resultado.dados.configuracaoOficios.emailContato, 'novo@exemplo.com');
+  assert.equal(resultado.dados.configuracaoOficios.kit[7].quantidade, '02 unidades/dia – entregar para o aluno');
+  assert.deepEqual(resultado.dados.destinatariosOficios, dados.destinatariosOficios);
+
+  // Na hora de gerar o arquivo, o docente e os alunos vêm do cadastro.
+  const paraArquivo = oficioParaExportacao(resultado.dados, registro);
+  assert.equal(paraArquivo.docente.cpf, rascunho.docente.cpf);
+  assert.deepEqual(paraArquivo.grupos.map((g) => g.alunos.map((a) => [a.nome, a.cpf])), rascunho.grupos.map((g) => g.alunos.map((a) => [a.nome, a.cpf])));
+});
+
+test('os dados salvos dos ofícios precisam ter o formato esperado', () => {
+  const d = criarExemploInicial();
+  assert.deepEqual(problemasNosDados(d), []);
+  // Dados salvos antes dos ofícios (sem nenhum dos três campos) continuam abrindo.
+  const antigos = { ...d };
+  delete antigos.oficios;
+  delete antigos.configuracaoOficios;
+  delete antigos.destinatariosOficios;
+  assert.deepEqual(problemasNosDados(antigos), []);
+
+  const com = (campo, valor) => problemasNosDados({ ...d, [campo]: valor });
+  const avisa = (problemas, campo) => problemas.some((p) => p.includes(`"${campo}"`));
+  ['x', {}, [null], [{ id: 'of1' }], [{ id: 'of1', numero: 31 }], [{ id: 'of1', numero: '031/2026', alunoIds: 'a1' }]]
+    .forEach((valor) => assert.ok(avisa(com('oficios', valor), 'oficios'), JSON.stringify(valor)));
+  assert.deepEqual(com('oficios', [{ id: 'of1', numero: '031/2026', alunoIds: ['a1'] }]), []);
+  ['x', [], null].forEach((valor) => assert.ok(avisa(com('configuracaoOficios', valor), 'configuracaoOficios'), JSON.stringify(valor)));
+  ['x', {}, [null], [{ orgao: 'Sem id' }], [{ id: 'd1', unidadeIds: 'u1' }]]
+    .forEach((valor) => assert.ok(avisa(com('destinatariosOficios', valor), 'destinatariosOficios'), JSON.stringify(valor)));
+});
+
+test('o histórico da solicitação municipal guarda referências, sem copiar nomes nem R.A.', () => {
+  const d = criarDadosExemplo();
+  const candidato = candidatosDeOficio(d, 'r3', 'B1')[0];
+  const rascunho = rascunhoDeOficio(d, {
+    modelo: MODELO_SOLICITACAO_MUNICIPAL,
+    rodizioId: 'r3', grupoId: 'B1', candidatoId: candidato.id, data: '2026-11-19',
+  });
+  const resultado = emitirOficio(d, rascunho, '2026-11-19T12:00:00.000Z');
+
+  assert.equal(resultado.ok, true);
+  assert.equal(resultado.oficio.alunos, undefined);
+  assert.deepEqual(resultado.oficio.alunoIds, rascunho.alunos.map((aluno) => aluno.id));
+  const registro = JSON.stringify(resultado.oficio);
+  rascunho.alunos.forEach((aluno) => {
+    assert.ok(!registro.includes(aluno.nome));
+    assert.ok(!registro.includes(aluno.matricula));
+  });
+  assert.deepEqual(oficioParaExportacao(resultado.dados, resultado.oficio).alunos, rascunho.alunos);
 });

@@ -32,14 +32,22 @@
 .radios { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 14px; }
 .radios label { display: inline-flex; gap: 6px; align-items: center; }
 
-/* Botões Salvar e Cancelar. */
+/* Botões Salvar e Cancelar da ficha. A ficha é longa: a barra fica presa no pé da gaveta enquanto se rola, com o fundo
+   da gaveta, para os campos passarem por baixo. Ela vai de uma borda à outra da gaveta (as margens negativas desfazem
+   o espaço interno dela) e deixa livre o "queixo" dos celulares. */
 .acoes-form {
+  position: sticky;
+  bottom: calc(-1 * (env(safe-area-inset-bottom, 0px) + 28px));   /* cola na borda de baixo da gaveta, por cima do espaço interno dela */
+  z-index: 1;
   display: flex;
   gap: 10px;
-  padding-top: 16px;
+  margin: 8px calc(-1 * max(22px, env(safe-area-inset-right, 0px))) 0 -22px;
+  padding: 12px max(22px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) 22px;
   border-top: 1px solid var(--line);
-  margin-top: 8px;
+  background: var(--surface);
 }
+/* O campo que recebe o foco (pelo Tab ou por um erro) para acima da barra, e não atrás dela. */
+#form-ficha :is(input, select, textarea) { scroll-margin-bottom: 96px; }
 
 
 /* Turmas e grupos ------------------------------------------------------- */
@@ -63,6 +71,8 @@
   align-content: start;
 }
 .grupo header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+/* O nome do grupo é um h3 (vem logo depois do h2 da turma, sem pular nível), com o tamanho de letra de um h4. */
+.grupo header h3 { font-size: 15px; }
 
 /* Alunos do grupo: nome à esquerda, lista para trocar de grupo à direita. */
 .membros { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

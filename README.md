@@ -1,6 +1,6 @@
 # Estágio Hub
 
-Protótipo do sistema de gestão dos campos de estágio do internato de Medicina do CEUMA. Ele organiza o semestre em rodízios, com os quatro períodos do internato (9º ao 12º) ao mesmo tempo, cadastra preceptores, turmas e grupos, monta as escalas sem conflito e gera, sem montar nada à mão, os ofícios (as escalas dos grupos, no formato dos documentos da coordenação) e a relação de alunos por grupo de cada preceptor.
+Protótipo do sistema de gestão dos campos de estágio do internato de Medicina do CEUMA. Ele organiza o semestre em rodízios, cadastra preceptores, turmas e grupos, monta as escalas, gera os documentos entregues aos grupos e prepara os ofícios administrativos (autorização e solicitações de campo de estágio) para as instituições concedentes.
 
 > **Protótipo com dados fictícios.** Nomes, CPFs, CRMs e contatos são inventados. Os dados reais de alunos e preceptores são protegidos pela LGPD e não devem ser colocados neste repositório.
 
@@ -31,6 +31,24 @@ node --test
 ```
 
 O mesmo comando roda automaticamente no GitHub, em Windows e Linux e nas versões mínima e atual do Node, a cada push para `main` ou `development` e em todo pull request.
+
+## Inspecionar documentos confidenciais
+
+Não anexe documentos reais a uma conversa e não os abra pelo Codex ou pelo Claude. Coloque os arquivos `.docx` e `.xlsx` na pasta `dados-reais/`, que fica fora do Git, e gere um relatório estrutural sanitizado:
+
+```bash
+node ferramentas/inspecionar-estrutura.js dados-reais --saida dados-reais/estrutura-sanitizada.json
+```
+
+O script identifica os documentos apenas como `arquivo_1`, `arquivo_2`... e as abas como `planilha_1`, `planilha_2`.... Ele informa contagens de tabelas, linhas, células, estilos, fórmulas, imagens e outras partes estruturais. Não inclui textos, valores de células, nomes de arquivos ou abas, caminhos, autores, conteúdo de comentários ou outras propriedades pessoais. Para pedir uma análise, forneça somente o `estrutura-sanitizada.json`, nunca os originais.
+
+Para reproduzir um modelo `.docx` (o texto fixo e a formatação), use a **leitura mascarada**. O número é o do arquivo na pasta, em ordem de nome (o mesmo `arquivo_4` do relatório):
+
+```bash
+node ferramentas/ler-modelo-mascarado.js dados-reais 4
+```
+
+Ela mostra a página, as margens, os parágrafos (com negrito, tamanhos e alinhamento), as tabelas e as imagens, mas troca antes os dados de pessoas: nomes viram `[NOME]`, números viram `[NÚMERO ##/##/####]` (só o formato) e e-mails e sites viram `[CONTATO]`. Palavra com maiúscula só aparece se estiver na lista de palavras da instituição (`VOCABULARIO`, no começo do arquivo); na dúvida, ela some. O nome do arquivo, o autor e os comentários nunca aparecem.
 
 ## Fluxo de desenvolvimento
 
@@ -67,7 +85,7 @@ css/
   escalas.css              grade da escala e gaveta do turno
   cadastros.css            lista e ficha de preceptores, turmas e grupos
   relacoes.css             tela da relação de alunos (lista de preceptores, versões, assinaturas)
-  oficios.css              os ofícios: as folhas A4 no formato da coordenação e a impressão
+  oficios.css              documentos da escala e ofícios: folhas A4 e impressão
 img/
   logo-ceuma.png           logo do topo no modo claro
   logo-ceuma-branca.png    logo do topo no modo escuro
@@ -80,11 +98,13 @@ js/
   exportar/                escritores de PDF, Word e ZIP, sem bibliotecas
     pdf.js
     docx.js
-    oficio.js              desenha nos arquivos o conteúdo vindo do domínio
+    oficio.js              exporta os documentos da escala (nome legado)
+    oficio-administrativo.js  exporta os ofícios (autorização e solicitações à Secretaria Municipal e à Escola de Saúde Pública) em PDF e Word
   telas/                   uma tela por arquivo
     painel.js
-    escalas.js             grade da escala, com atalhos para os ofícios
-    oficios.js             aba Ofícios: prévia, download em PDF/Word e impressão
+    escalas.js             grade da escala, com atalhos para seus documentos
+    oficios.js             aba Documentos da escala (nome legado do arquivo)
+    oficios-administrativos.js  aba Ofícios: formulário, prévia, arquivos e histórico
     turno.js               gaveta que abre ao clicar num turno da escala
     cadastros.js           troca entre as sub-abas de Cadastros
     preceptores.js         lista de preceptores
@@ -106,17 +126,22 @@ js/
     preceptores.js         validação e gravação da ficha
     escalas.js             alocação de grupos nos turnos e carga horária
     escala-do-grupo.js     o que entra na escala de cada grupo: turnos da semana, calendário e alunos
-    oficios.js             os ofícios no formato da coordenação: capa, "ESCALA 01" de cada grupo, textos e nome do arquivo
+    oficios.js             conteúdo dos documentos da escala (nome legado do arquivo)
+    oficios-administrativos.js  os três modelos de ofício: candidatos, rascunho, validação, numeração e histórico
     relacoes.js            relação de alunos e emissão de versões
     pendencias.js          problemas que aparecem no painel
     formato.js             confere se os dados salvos têm o formato esperado
     comum.js               ferramentas pequenas usadas pelas regras
 ferramentas/
   empacotar.js             junta o protótipo num arquivo HTML só, para mandar a alguém (não faz parte da página)
+  inspecionar-estrutura.js  descreve DOCX/XLSX sem expor conteúdo nem nomes originais
+  ler-modelo-mascarado.js  mostra o texto e a formatação de um modelo DOCX, com nomes e números mascarados
 testes/
   dominio.test.js          testes das regras
   empacotar.test.js        testes do empacotador
-  exportar.test.js         testes dos arquivos PDF, Word e ZIP
+  exportar.test.js         testes dos documentos da escala e dos ofícios em PDF, Word e ZIP
+  inspecionar-estrutura.test.js  teste de privacidade do inspetor de documentos
+  ler-modelo-mascarado.test.js   teste de privacidade da leitura mascarada
 docs/arquitetura.html      proposta de arquitetura do sistema definitivo (ainda não está no repositório)
 ```
 
@@ -138,9 +163,15 @@ As regras ficam separadas das telas de propósito. A pasta `js/dominio/` pode se
 | As cores | `css/base.css`, no começo |
 | A logo do topo | os arquivos em `img/`; o tamanho e qual aparece em cada modo em `.logo`, no `css/base.css` |
 | O botão sol/lua (modo claro ou escuro) | `aplicarTema` em `js/app.js`; a escolha salva é aplicada pelo script do `<head>` do `index.html` |
+| O topo e a mensagem da última ação no celular (o topo rola junto com a página; a mensagem fica numa barra no pé da tela) | o bloco "Celular", logo depois das mensagens, no `css/base.css`; a altura da barra é medida por `medirMensagem`, em `js/app.js`. No computador, o topo fica fixo e a mensagem fica nele |
 | Uma tela | `js/telas/<nome da tela>.js` e o CSS da aba em `css/` |
 | O que acontece ao clicar num botão | `acoes`, no fim do arquivo da tela |
 | Uma regra (conflito, carga horária, validação...) | `js/dominio/` |
+| A lista "Precisa de atenção" do Painel (os assuntos e a ordem deles) | o texto e o assunto de cada pendência, em `pendencias` (`js/dominio/pendencias.js`); os títulos e a ordem dos assuntos, em `ASSUNTOS`, no `js/telas/painel.js` |
+| O "Desfazer" da mensagem depois de remover um feriado, uma atividade fixa ou uma área (Cadastros → Período e rodízios) | `aplicarComDesfazer` e `desfazerRemocao`, em `js/estado.js` (vale até a próxima mudança); o botão, em `caixaDeAviso`, no `js/componentes.js`; a ação `desfazer`, no `js/app.js` |
+| As folhas A4 encolhidas para caber numa tela estreita (Ofícios e Documentos da escala) e o botão "Ver em tamanho real" | a conta, em `ajustarFolhas`, e o botão, em `botaoDoTamanhoDaFolha`, no `js/componentes.js`; o encolhimento (só na tela), no começo do `css/oficios.css` |
+| A grade da escala no celular, um dia por vez (o seletor Seg a Sex) | `seletorDoDia` e `diaMostrado`, em `js/telas/escalas.js`; as colunas escondidas, no `css/escalas.css` |
+| O botão Imprimir da relação de alunos e o nome do PDF | `barraDeEmissao` e a ação `imprimir-relacao`, em `js/telas/relacoes.js` (só imprime a versão emitida e em dia); o nome, em `nomeDoArquivoDaRelacao`, no `js/dominio/relacoes.js` |
 | Os dados de exemplo | `js/dados-exemplo.js` |
 | Os feriados do semestre | na própria página: Cadastros → Período e rodízios. A lista com que o exemplo começa é `FERIADOS`, em `js/dominio/feriados.js` |
 | As atividades fixas (prática simulada) | na própria página: Cadastros → Período e rodízios. A do exemplo fica em `atividades`, em `js/dados-exemplo.js` |
@@ -151,11 +182,22 @@ As regras ficam separadas das telas de propósito. A pasta `js/dominio/` pode se
 | O que muda ao trocar de período (módulo, turma e preceptor escolhidos) | `escolherPeriodo` em `js/estado.js` |
 | A conta da carga horária (por semanas ou pelo calendário, sem os feriados) | `cargaGrupo` e `vezesNoRodizio` em `js/dominio/escalas.js`; a opção fica na própria página, em Cadastros → Período e rodízios → Feriados |
 | A regra que confere se o horário é de manhã ou de tarde (o meio-dia) | `horarioCombinaComTurno` em `js/dominio/calendario.js` |
-| Os textos dos ofícios (título do módulo, linhas da capa, "(07-11H)", nome do arquivo) | `js/dominio/oficios.js` |
-| O desenho dos ofícios (tamanhos, tabelas, capa) e a impressão | `css/oficios.css`; o HTML das folhas em `js/telas/oficios.js` |
-| As cores dos ofícios (azul dos títulos, vermelho das folgas) | as variáveis `--doc-...`, no começo do `css/base.css` |
-| O cabeçalho dos documentos ("Universidade CEUMA", as coordenações) | `linhasDaInstituicao` em `js/componentes.js` (vale para a relação de alunos e para a capa dos ofícios) |
+| Os textos dos documentos da escala (título do módulo, capa e nome do arquivo) | `js/dominio/oficios.js` (nome legado) |
+| A tela e os arquivos dos documentos da escala | `js/telas/oficios.js` e `js/exportar/oficio.js` (nomes legados); `css/oficios.css` |
+| A regra dos ofícios administrativos (um por grupo, preceptor e local) | `js/dominio/oficios-administrativos.js` |
+| O formulário, a prévia e o histórico dos ofícios | `js/telas/oficios-administrativos.js` |
+| O PDF e o Word da autorização | `js/exportar/oficio-administrativo.js`; peças genéricas em `js/exportar/pdf.js` e `js/exportar/docx.js` |
+| O texto, a tabela, as medidas e as assinaturas da solicitação à Secretaria Municipal | `trechosDaSolicitacao`, `tabelaDaSolicitacao`, `assinaturasDaSolicitacao` e `SOLICITACAO`, em `js/exportar/oficio-administrativo.js` (a prévia da tela usa as mesmas; o desenho dela fica em `css/oficios.css`) |
+| O conteúdo da solicitação à Escola de Saúde Pública (carta, kit, ficha do docente, dados do estágio, alunos por grupo) | `blocosDaSolicitacaoAEscola` e `trechosDaSolicitacaoAEscola`, em `js/exportar/oficio-administrativo.js`; as margens e a logo, em `ESCOLA`. O PDF, o Word e a prévia da tela desenham os mesmos blocos |
+| Os grupos, os alunos e os totais da solicitação à Escola (um ofício por preceptor, com todos os grupos do semestre) | `gruposDoPreceptor` e `rascunhoDaSolicitacaoAEscola`, em `js/dominio/oficios-administrativos.js`; os campos da ficha exigidos, em `DOCENTE_EXIGIDO`. O que a lista de preceptores mostra como "Falta para os ofícios" (e a ficha marca com "(para os ofícios)"), em `faltaParaOsOficios` e `camposParaOsOficios` |
+| O kit estágio e a Portaria que vêm preenchidos | `KIT_ESTAGIO` e `PORTARIA_DO_KIT`, em `js/dominio/oficios-administrativos.js`; na própria página, o formulário da Escola muda os dois, e ao emitir as edições viram os próximos padrões |
+| Os campos do formulário de cada modelo de ofício | `FORMULARIOS`, em `js/telas/oficios-administrativos.js` |
+| Os padrões de numeração, seguro, assinatura e destinatários | `configuracaoOficios` e `destinatariosOficios`, em `js/dados-exemplo.js`; ao emitir, as edições viram os próximos padrões |
+| As cores dos documentos da escala (azul dos títulos, vermelho das folgas) | as variáveis `--doc-...`, no começo do `css/base.css` |
+| O cabeçalho dos documentos ("Universidade CEUMA", as coordenações) | `linhasDaInstituicao` em `js/componentes.js` |
 | O arquivo único para mandar a alguém (nome, versão, onde é gravado) | `ferramentas/empacotar.js` |
+| A estrutura de DOCX/XLSX confidenciais, sem ler seu conteúdo | `ferramentas/inspecionar-estrutura.js`; coloque os originais em `dados-reais/` e leia só o relatório sanitizado |
+| O texto de um modelo DOCX, com nomes e números mascarados | `ferramentas/ler-modelo-mascarado.js`; as palavras que podem aparecer com maiúscula ficam em `VOCABULARIO` |
 | A aparência dos documentos (moldura, cabeçalho, tabela de alunos) | "Documentos para imprimir", no `css/base.css` |
 
 ## Como o estágio está modelado
@@ -164,13 +206,13 @@ As regras ficam separadas das telas de propósito. A pasta `js/dominio/` pode se
 - **Semestre:** 3 rodízios de 6 semanas, com as mesmas datas para todos os períodos. Em cada período, as turmas passam por todos os módulos do período, um por rodízio, sem repetir (no exemplo: 9º, Turmas A, B e C; 10º, D, E e F; 11º, G, H e I; 12º, J, K e L).
 - **Rodízio em andamento:** vem da data de hoje. Entre dois rodízios, vale o próximo; o painel só mostra "em andamento" entre o início e o fim.
 - **Grupos:** 4 alunos de costume (até 6 em casos especiais), fixos no semestre (A1, B8, C9…). Se um aluno troca de grupo, a troca vale do rodízio em andamento em diante: nos rodízios que já terminaram, ele continua no grupo antigo.
-- **Preceptor:** pode ter um tratamento (Dr. ou Dra.), que os ofícios usam antes do nome ("DRA. NOME"), como nos documentos da coordenação; a relação de alunos não usa. Tem um horário fixo de preceptoria (dias × turnos), numa unidade e num setor principais. Se em algum turno ele atende em outro lugar, esse turno tem o seu próprio local (unidade e setor), marcado na ficha. Em cada rodízio, cada turno desse horário recebe no máximo um grupo.
+- **Preceptor:** pode ter um tratamento (Dr. ou Dra.), que os documentos da escala usam antes do nome ("DRA. NOME"); a relação de alunos não usa. Tem um horário fixo de preceptoria (dias × turnos), numa unidade e num setor principais. Se em algum turno ele atende em outro lugar, esse turno tem o seu próprio local (unidade e setor), marcado na ficha. Em cada rodízio, cada turno desse horário recebe no máximo um grupo.
 - **Turnos:** matutino 07:00–11:00 e vespertino 13:00–17:00. A duração e a meta de horas são definidas por módulo. No exemplo, as cargas seguem a matriz do curso (PPC 2025, Estágio I a XII; teoria + prática):
   - 9º: Atenção Básica I 200 h (só prática), Clínica Médica 220 h (20 + 200), Saúde da Mulher 240 h (20 + 220);
   - 10º: Saúde Coletiva 200 h (20 + 180), Atenção Básica II 200 h (só prática), Clínica Médica II 240 h (20 + 220);
   - 11º: Pediatria 240 h (20 + 220), Atenção Básica III 200 h (só prática), Saúde Mental 220 h (20 + 200);
-  - 12º: Urgência e Emergência 200 h (só prática), Clínica Cirúrgica 260 h (20 + 240), Eletivo 200 h (20 + 180). No Eletivo, como nos ofícios da coordenação, cada grupo fica numa área (no exemplo, Urgência e Emergência ou Atenção Básica).
-- **Áreas de um módulo:** um módulo pode ter áreas, como o Eletivo. Aí cada grupo do módulo fica numa área, escolhida na aba Escalas, e a área entra no título do ofício ("12º - MÓDULO ELETIVO - ATENÇÃO BÁSICA - RODÍZIO III – 2026.2"). As áreas de cada módulo são cadastradas na tela do Período. Módulo sem áreas funciona como antes.
+  - 12º: Urgência e Emergência 200 h (só prática), Clínica Cirúrgica 260 h (20 + 240), Eletivo 200 h (20 + 180). No Eletivo, como nos documentos da escala da coordenação, cada grupo fica numa área (no exemplo, Urgência e Emergência ou Atenção Básica).
+- **Áreas de um módulo:** um módulo pode ter áreas, como o Eletivo. Aí cada grupo do módulo fica numa área, escolhida na aba Escalas, e a área entra no título do documento da escala ("12º - MÓDULO ELETIVO - ATENÇÃO BÁSICA - RODÍZIO III – 2026.2"). As áreas de cada módulo são cadastradas na tela do Período. Módulo sem áreas funciona como antes.
 - **Atividades fixas:** turnos reservados para todos os grupos de um ou mais módulos, sem preceptor, como a prática simulada (no exemplo, sexta à tarde na UNICEUMA). Nesse turno nenhum grupo do módulo fica com preceptor.
 - **Carga horária do grupo:** turnos na semana × horas do turno × semanas do rodízio, contando os turnos com preceptor e os das atividades fixas que contam na carga (cada turno uma vez só). É comparada com a parte prática da carga do módulo, porque a teoria não acontece nos turnos da escala. Há uma opção, desligada de início, para **contar pelo calendário, descontando os feriados** (Cadastros → Período e rodízios → Feriados): cada turno conta os dias de verdade daquele dia da semana no rodízio, sem os feriados. Por exemplo, no rodízio 3 (de sexta 30/10 a sexta 11/12), a segunda de manhã conta 5 vezes (6 segundas, menos Finados) e a sexta de manhã, 6 (7 sextas, menos o dia 20/11). A opção vale também para as horas da relação de alunos. A coordenação ainda vai dizer se a meta já desconta os feriados; com a opção desligada, o painel avisa quais turnos com grupo caem em feriado.
 
@@ -185,19 +227,25 @@ As regras ficam separadas das telas de propósito. A pasta `js/dominio/` pode se
 - Na troca, o grupo só passa para um preceptor do módulo livre naquele horário.
 - O local de um turno precisa de unidade e de um setor dessa unidade; ao desmarcar o turno no horário, o local dele é apagado.
 - O CPF é validado pelos dígitos verificadores e não pode repetir entre alunos e preceptores. O R.A. do aluno e o CRM do preceptor também não podem repetir.
-- O painel avisa sobre turnos fora do horário do preceptor, grupos abaixo da meta de horas práticas, grupos acima de 4 alunos, turnos com grupo em feriado, horários que não combinam com o turno, cadastros incompletos e relações de alunos que mudaram depois da emissão.
+- O painel avisa sobre turnos fora do horário do preceptor, grupos abaixo da meta de horas práticas, grupos acima de 4 alunos, turnos com grupo em feriado, horários que não combinam com o turno, cadastros incompletos e relações de alunos que mudaram depois da emissão. A lista "Precisa de atenção" é agrupada por assunto (período e rodízios, escalas, turmas e alunos, carga horária e feriados, cadastro dos preceptores, relações de alunos), com os assuntos que têm erro primeiro e, em cada um, os erros antes dos avisos.
+- A relação de alunos só é impressa pelo botão Imprimir com a versão emitida e em dia: assim, o papel é sempre uma versão registrada. (O Ctrl+P do navegador imprime a tela como ela está.)
 - Horário de cada turno: a manhã começa antes do meio-dia; a tarde, ao meio-dia ou depois (vale "13:00–17:00", "13-17h", "das 13h às 17h"...). Atividade fixa com horário de outro turno entra, mas avisa na hora e no painel; o painel também avisa se o horário da manhã ou da tarde de um módulo estiver trocado.
 - A coordenação cadastra e remove feriados na tela do Período; sem data repetida e sem data inválida.
 - Com a opção "contar a carga pelo calendário", os turnos em feriado saem da carga do grupo e das horas da relação de alunos. Ligar ou desligar a opção muda as horas, e as relações já emitidas aparecem como "Mudou" até serem emitidas de novo.
 - Atividade fixa: o turno fica bloqueado para os grupos dos módulos dela; grupo com preceptor nesse turno é erro no painel. Um módulo não tem duas atividades no mesmo turno.
 - O painel também acusa rodízio com semanas que não batem com as datas de início e fim.
 - Um aluno só entra num grupo da própria turma.
-- Áreas: num módulo com áreas, o grupo só pode ficar numa das áreas desse módulo; não entra área repetida (nem com maiúsculas diferentes); uma área com grupos não pode ser removida antes de os grupos mudarem de área. Grupo sem área num módulo com áreas aparece como aviso no painel e na aba Ofícios.
-- **Ofícios** (aba Ofícios): as escalas dos grupos saem sozinhas, no mesmo formato dos documentos que a coordenação montava à mão. Uma capa (logo, faixa azul com a instituição, período e rodízio, estágio, turma e datas) e uma página por grupo: "ESCALA 01" com o título do módulo ("12º - MÓDULO URGÊNCIA E EMERGÊNCIA - RODÍZIO III – 2026.2"), a semana (em cada turno, o preceptor, o setor com o horário e a unidade daquele turno, ou a atividade fixa), a faixa do calendário com sábados, domingos e feriados em vermelho, e os alunos que estavam no grupo naquele rodízio, só com nome e R.A. Dá para exportar um grupo, um módulo inteiro ou o período inteiro, baixar diretamente em PDF ou Word e abrir a impressão com o nome do arquivo no padrão ("12º PERÍODO - URGÊNCIA E EMERGÊNCIA - RODÍZIO III"). Turno com duas coisas ao mesmo tempo aparece como conflito, na folha e num aviso antes dos botões.
+- Áreas: num módulo com áreas, o grupo só pode ficar numa das áreas desse módulo; não entra área repetida (nem com maiúsculas diferentes); uma área com grupos não pode ser removida antes de os grupos mudarem de área. Grupo sem área num módulo com áreas aparece como aviso no painel e em Documentos da escala.
+- **Documentos da escala:** a aba conserva as folhas que antes eram chamadas de ofícios. Há uma capa e uma página por grupo, com semana, calendário, preceptores, locais e a lista de alunos com nome e R.A. É possível exportar um grupo, um módulo ou o período inteiro em PDF ou Word e imprimir.
+- **Ofícios administrativos:** a aba Ofícios gera três modelos, escolhidos no começo da aba. Na autorização e na solicitação municipal, o grupo é separado por combinação de preceptor, unidade e setor, porque cada ofício tem um único destino. Todos os campos podem ser revisados antes da emissão. A emissão entra no histórico e avança a numeração (que recomeça a cada ano e não repete); o histórico não duplica a lista nominal nem o R.A. dos alunos. O histórico fica no fim da página, e o atalho "Histórico de emissões (N)", no alto da aba, leva até ele.
+  - **Autorização de estágio** (arquivo 2): A4 em pé, com as margens do modelo; número, data, destinatário, curso, período, unidade, setor, preceptor, datas, turno, seguro e assinaturas.
+  - **Solicitação à Secretaria Municipal** (arquivo 4, lido com a leitura mascarada): A4 deitado; cabeçalho com a logo e a instituição; "Ofício Ceuma nº 031/2026/CEUMA" com a cidade e a data; "Da:", "Para:" e a saudação; o pedido com período, módulo, datas, unidade ("no" ou "na", conforme o nome), dias, turno, horário, preceptor, CRM/RQE e carga total; a tabela dos alunos do grupo (nome, R.A., apólice, carga com o preceptor e o período de cada turno); três assinaturas só com o cargo, como no modelo; e o número da página. No Word, o cabeçalho e o rodapé são os do Word, e as letras são as do modelo (Calibri e Times New Roman). Os nomes dos alunos vêm do cadastro na hora de gerar o arquivo, também ao baixar do histórico.
+  - **Solicitação à Escola de Saúde Pública** (arquivo 3, lido com a leitura mascarada): um ofício por preceptor, com todos os grupos dele no semestre. A4 em pé, em várias folhas, com a logo, a instituição e o número da página em todas: (1) a carta, com o pedido (módulo, período, unidade, preceptor, CRM/RQE, dias e horários de cada turno, datas); (2) o kit estágio, com a Portaria, a tabela de materiais e o quadro de recebimento da unidade; (3) a ficha do docente (da ficha do preceptor) e os dados do estágio (totais de grupos e alunos, carga individual e total, semanas, seguro); (4) a relação de alunos por grupo, com nome, matrícula e CPF, e uma tabela por grupo que nunca se parte entre folhas. O CPF completo só sai no PDF e no Word; na prévia da tela ele aparece mascarado, e o histórico guarda só os ids. Se faltar algo na ficha do preceptor (CPF, endereço...) ou o CPF de um aluno, o aviso diz o que falta; quando é a ficha, um botão no aviso abre a ficha do preceptor. No Word, a logo flutua no cabeçalho como no modelo, e as linhas das tabelas têm a mesma altura do PDF, para as páginas quebrarem nos mesmos lugares. Este modelo não tem o botão Imprimir: para imprimir, baixe o PDF.
 
 ## Próximos passos
 
 1. Validar o fluxo e as perguntas em aberto com a coordenação (ver `docs/arquitetura.html`, quando estiver no repositório).
 2. Escolher o backend definitivo (Django ou NestJS + PostgreSQL) e a hospedagem aprovada pela CEUMA.
-3. Gerar a relação de alunos em PDF a partir do modelo `.docx` da coordenação.
-4. Login com perfis e registro de acesso aos dados pessoais.
+3. Definir o fluxo de importação do XLSX de grupos e preceptores usando uma cópia com cabeçalhos e dados fictícios.
+4. Gerar a relação de alunos em PDF a partir do modelo `.docx` da coordenação.
+5. Login com perfis e registro de acesso aos dados pessoais.

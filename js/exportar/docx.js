@@ -3,7 +3,8 @@
 // Um .docx é um zip com alguns arquivos XML dentro (o texto, os estilos, as ligações entre eles) e as imagens.
 // Este arquivo tem as peças para escrever cada parte:
 //   paragrafoDocx() e tabelaDocx()  → um parágrafo e uma tabela, na língua do Word
-//   montarDocx()                    → junta o corpo do documento com as outras partes e devolve os bytes do .docx
+//   montarDocx()                    → junta o corpo (e o cabeçalho e o rodapé, se houver) com as outras partes
+//                                     e devolve os bytes do .docx
 //   montarZip()                     → o zip (sem compactar: os arquivos ficam maiores, mas o código fica simples)
 // As medidas chegam em pontos (use mm() do pdf.js para converter). Nada aqui mexe na página nem nos dados.
 
@@ -36,30 +37,72 @@ function linhaDeTexto(linha) {
 // Um parágrafo.
 //   linhas: os textos, um por linha (dentro do mesmo parágrafo)
 //   tamanho, negrito, cor: a letra
-//   alinhar: 'meio' ou 'esquerda'
+//   letra: o nome da letra (sem ela, a do documento, Arial)
+//   alinhar: 'meio', 'direita', 'justificado' ou 'esquerda'
 //   alturaDaLinha: altura exata de cada linha, em pontos (sem ela, o Word escolhe)
+//   entrelinha: altura proporcional da linha (1,5 = "1,5 linha"), quando não há alturaDaLinha
 //   antes, depois: espaço em cima e embaixo, em pontos
+//   recuoEsquerdo, recuoPrimeiraLinha: recuos, em pontos
+//   tabDireita: posição (em pontos, a partir da margem) de uma tabulação alinhada à direita
 //   novaPagina: o parágrafo começa uma página nova
-//   imagem: { largura, altura (em pontos), descricao } para pôr a imagem do documento (a logo) no parágrafo
+//   imagem: { largura, altura (em pontos), descricao } para pôr a imagem do documento (a logo) no parágrafo;
+//           com solta: { x, y } (em pontos), ela flutua nessa posição sem empurrar o texto
+//   trechos: no lugar de "linhas", pedaços com estilos próprios: { texto, negrito, tamanho, cor, letra },
+//            { tab: true } (pula até a tabulação) ou { campo: 'PAGE', texto: '1' } (um campo do Word, como o número da página)
 export function paragrafoDocx({
-  linhas = [], tamanho = 8.5, negrito = false, cor = null, alinhar = 'esquerda',
-  alturaDaLinha = null, antes = 0, depois = 0, novaPagina = false, imagem = null,
+  linhas = [], tamanho = 8.5, negrito = false, cor = null, letra: nomeDaLetra = null, alinhar = 'esquerda',
+  alturaDaLinha = null, entrelinha = null, antes = 0, depois = 0, novaPagina = false, imagem = null,
+  trechos = null, recuoEsquerdo = 0, recuoPrimeiraLinha = 0, tabDireita = null, manterComProximo = false,
 } = {}) {
-  const letra = `${negrito ? '<w:b/><w:bCs/>' : ''}${cor ? `<w:color w:val="${hexDaCor(cor)}"/>` : ''}`
-    + `<w:sz w:val="${meiosPontos(tamanho)}"/><w:szCs w:val="${meiosPontos(tamanho)}"/>`;
-  const altura = alturaDaLinha ? ` w:line="${Math.max(1, vigesimos(alturaDaLinha))}" w:lineRule="exact"` : '';
+  const letraDe = (opcoes = {}) => {
+    const emNegrito = opcoes.negrito ?? negrito;
+    const naCor = opcoes.cor ?? cor;
+    const noTamanho = opcoes.tamanho ?? tamanho;
+    const naLetra = opcoes.letra ?? nomeDaLetra;
+    const fonte = naLetra ? `<w:rFonts w:ascii="${escaparXml(naLetra)}" w:hAnsi="${escaparXml(naLetra)}" w:cs="${escaparXml(naLetra)}"/>` : '';
+    return `${fonte}${emNegrito ? '<w:b/><w:bCs/>' : ''}${naCor ? `<w:color w:val="${hexDaCor(naCor)}"/>` : ''}`
+      + `<w:sz w:val="${meiosPontos(noTamanho)}"/><w:szCs w:val="${meiosPontos(noTamanho)}"/>`;
+  };
+  const letra = letraDe();
+  let altura = alturaDaLinha ? ` w:line="${Math.max(1, vigesimos(alturaDaLinha))}" w:lineRule="exact"` : '';
+  if (!alturaDaLinha && entrelinha && entrelinha !== 1) altura = ` w:line="${Math.round(240 * entrelinha)}" w:lineRule="auto"`;
+  const alinhamento = { meio: 'center', direita: 'right', justificado: 'both' }[alinhar];
+  const recuos = [recuoEsquerdo ? `w:left="${vigesimos(recuoEsquerdo)}"` : '', recuoPrimeiraLinha ? `w:firstLine="${vigesimos(recuoPrimeiraLinha)}"` : '']
+    .filter(Boolean).join(' ');
   const propriedades = `<w:pPr>${novaPagina ? '<w:pageBreakBefore/>' : ''}`
+    + `${manterComProximo ? '<w:keepNext/>' : ''}`
+    + `${tabDireita ? `<w:tabs><w:tab w:val="right" w:pos="${vigesimos(tabDireita)}"/></w:tabs>` : ''}`
     + `<w:spacing w:before="${vigesimos(antes)}" w:after="${vigesimos(depois)}"${altura}/>`
-    + `${alinhar === 'meio' ? '<w:jc w:val="center"/>' : ''}<w:rPr>${letra}</w:rPr></w:pPr>`;
+    + `${recuos ? `<w:ind ${recuos}/>` : ''}`
+    + `${alinhamento ? `<w:jc w:val="${alinhamento}"/>` : ''}<w:rPr>${letra}</w:rPr></w:pPr>`;
   const texto = linhas.map((linha, i) => `${i ? '<w:br/>' : ''}${linhaDeTexto(linha)}`).join('');
-  const desenho = imagem ? `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">`
-    + `<wp:extent cx="${emu(imagem.largura)}" cy="${emu(imagem.altura)}"/><wp:docPr id="1" name="Imagem" descr="${escaparXml(imagem.descricao)}"/>`
-    + '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
+  const execucao = (item) => {
+    if (item.tab) return '<w:r><w:tab/></w:r>';
+    const corrida = `<w:r><w:rPr>${letraDe(item)}</w:rPr>${linhaDeTexto(item.texto)}</w:r>`;
+    return item.campo ? `<w:fldSimple w:instr=" ${escaparXml(item.campo)} ">${corrida}</w:fldSimple>` : corrida;
+  };
+  const execucoes = Array.isArray(trechos)
+    ? trechos.map(execucao).join('')
+    : (texto ? `<w:r><w:rPr>${letra}</w:rPr>${texto}</w:r>` : '');
+  return `<w:p>${propriedades}${imagem ? desenhoDaImagem(imagem) : ''}${execucoes}</w:p>`;
+}
+
+// A imagem do documento num parágrafo: na linha do texto ou, com "solta", flutuando sem empurrar o texto
+// (x a partir da margem esquerda, y a partir do alto do parágrafo, em pontos), como a logo do cabeçalho dos modelos.
+function desenhoDaImagem(imagem) {
+  const tamanho = `<wp:extent cx="${emu(imagem.largura)}" cy="${emu(imagem.altura)}"/>`;
+  const nome = `<wp:docPr id="1" name="Imagem" descr="${escaparXml(imagem.descricao)}"/>`;
+  const figura = '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
     + '<pic:nvPicPr><pic:cNvPr id="1" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr>'
     + `<pic:blipFill><a:blip r:embed="${ID_DA_IMAGEM}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`
     + `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu(imagem.largura)}" cy="${emu(imagem.altura)}"/></a:xfrm>`
-    + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>' : '';
-  return `<w:p>${propriedades}${desenho}${texto ? `<w:r><w:rPr>${letra}</w:rPr>${texto}</w:r>` : ''}</w:p>`;
+    + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>';
+  if (!imagem.solta) return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">${tamanho}${nome}${figura}</wp:inline></w:drawing></w:r>`;
+  return '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
+    + '<wp:simplePos x="0" y="0"/>'
+    + `<wp:positionH relativeFrom="column"><wp:posOffset>${emu(imagem.solta.x)}</wp:posOffset></wp:positionH>`
+    + `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${emu(imagem.solta.y)}</wp:posOffset></wp:positionV>`
+    + `${tamanho}<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>${nome}<wp:cNvGraphicFramePr/>${figura}</wp:anchor></w:drawing></w:r>`;
 }
 
 // Parágrafo vazio e baixinho (1 ponto): o Word exige um parágrafo em toda célula e entre duas tabelas.
@@ -119,21 +162,29 @@ const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const TIPO_WORD = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 
 // A lista do que há no zip e de que tipo é cada coisa.
-const tipos = (temImagem) => `${XML}<Types xmlns="${PACOTE}/content-types">`
+const tipos = (temImagem, temCabecalho, temRodape) => `${XML}<Types xmlns="${PACOTE}/content-types">`
   + `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>`
   + '<Default Extension="xml" ContentType="application/xml"/>'
   + `${temImagem ? '<Default Extension="png" ContentType="image/png"/>' : ''}`
   + `<Override PartName="/word/document.xml" ContentType="${TIPO_WORD}.document.main+xml"/>`
   + `<Override PartName="/word/styles.xml" ContentType="${TIPO_WORD}.styles+xml"/>`
   + `<Override PartName="/word/settings.xml" ContentType="${TIPO_WORD}.settings+xml"/>`
+  + `${temCabecalho ? `<Override PartName="/word/header1.xml" ContentType="${TIPO_WORD}.header+xml"/>` : ''}`
+  + `${temRodape ? `<Override PartName="/word/footer1.xml" ContentType="${TIPO_WORD}.footer+xml"/>` : ''}`
   + '</Types>';
 
-// As ligações: do pacote com o documento, e do documento com os estilos, as opções e a imagem.
+// As ligações: do pacote com o documento; do documento com os estilos, as opções, a imagem, o cabeçalho e o rodapé;
+// e do cabeçalho com a imagem (cada parte tem as suas ligações, então a logo do cabeçalho tem a dela).
+const ID_DO_CABECALHO = 'rId4';
+const ID_DO_RODAPE = 'rId5';
 const ligacao = (id, tipo, alvo) => `<Relationship Id="${id}" Type="${OFFICE}/${tipo}" Target="${alvo}"/>`;
 const ligacoesDoPacote = `${XML}<Relationships xmlns="${PACOTE}/relationships">${ligacao('rId1', 'officeDocument', 'word/document.xml')}</Relationships>`;
-const ligacoesDoDocumento = (temImagem) => `${XML}<Relationships xmlns="${PACOTE}/relationships">`
+const ligacoesDoDocumento = (temImagem, temCabecalho, temRodape) => `${XML}<Relationships xmlns="${PACOTE}/relationships">`
   + `${ligacao('rId1', 'styles', 'styles.xml')}${ligacao('rId2', 'settings', 'settings.xml')}`
-  + `${temImagem ? ligacao(ID_DA_IMAGEM, 'image', 'media/logo.png') : ''}</Relationships>`;
+  + `${temImagem ? ligacao(ID_DA_IMAGEM, 'image', 'media/logo.png') : ''}`
+  + `${temCabecalho ? ligacao(ID_DO_CABECALHO, 'header', 'header1.xml') : ''}`
+  + `${temRodape ? ligacao(ID_DO_RODAPE, 'footer', 'footer1.xml') : ''}</Relationships>`;
+const ligacoesDoCabecalho = `${XML}<Relationships xmlns="${PACOTE}/relationships">${ligacao(ID_DA_IMAGEM, 'image', 'media/logo.png')}</Relationships>`;
 
 // Estilos: Arial em tudo (letra que todo computador tem), sem espaço entre parágrafos e sem corretor ortográfico
 // (o documento é quase todo de nomes próprios em maiúsculas).
@@ -147,28 +198,50 @@ const ESTILOS = `${XML}<w:styles xmlns:w="${WORD}"><w:docDefaults>`
 const OPCOES = `${XML}<w:settings xmlns:w="${WORD}"><w:compat>`
   + '<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>';
 
-// O documento: o corpo e, no fim, a folha (A4 em pé, com 15 mm de margem: 850 vigésimos de ponto).
-const documento = (corpo) => `${XML}<w:document xmlns:w="${WORD}" xmlns:r="${OFFICE}"`
+// Os nomes das línguas do Word usados nas partes com texto (documento, cabeçalho e rodapé).
+const NOMES = ` xmlns:w="${WORD}" xmlns:r="${OFFICE}"`
   + ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
   + ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
-  + ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
-  + `<w:body>${corpo}${PARAGRAFO_MINIMO}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>`
-  + '<w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  + ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+
+// O documento: o corpo e, no fim, a folha (A4 em pé ou deitada; sem margens dadas, 15 mm: 850 vigésimos de ponto).
+// margens: { superior, direita, inferior, esquerda, cabecalho, rodape }, em pontos (as duas últimas: a distância
+// do cabeçalho e do rodapé até a borda da folha).
+const documento = (corpo, margens = {}, orientacao = 'retrato', temCabecalho = false, temRodape = false) => {
+  const pagina = orientacao === 'paisagem'
+    ? '<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
+    : '<w:pgSz w:w="11906" w:h="16838"/>';
+  const referencias = `${temCabecalho ? `<w:headerReference w:type="default" r:id="${ID_DO_CABECALHO}"/>` : ''}`
+    + `${temRodape ? `<w:footerReference w:type="default" r:id="${ID_DO_RODAPE}"/>` : ''}`;
+  return `${XML}<w:document${NOMES}>`
+    + `<w:body>${corpo}${PARAGRAFO_MINIMO}<w:sectPr>${referencias}${pagina}`
+    + `<w:pgMar w:top="${vigesimos(margens.superior ?? 42.5)}" w:right="${vigesimos(margens.direita ?? 42.5)}"`
+    + ` w:bottom="${vigesimos(margens.inferior ?? 42.5)}" w:left="${vigesimos(margens.esquerda ?? 42.5)}"`
+    + ` w:header="${vigesimos(margens.cabecalho ?? 0)}" w:footer="${vigesimos(margens.rodape ?? 0)}" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+};
+const parteDeTexto = (tag, conteudo) => `${XML}<w:${tag}${NOMES}>${conteudo.join('') || PARAGRAFO_MINIMO}</w:${tag}>`;
 
 const utf8 = (texto) => new TextEncoder().encode(texto);
 
 // Devolve os bytes (Uint8Array) do .docx.
 //   corpo: os parágrafos e as tabelas (o XML de paragrafoDocx e tabelaDocx), na ordem
-//   imagem: os bytes de um arquivo PNG, para os parágrafos com "imagem" (ou null)
-export function montarDocx({ corpo, imagem = null }) {
+//   cabecalho, rodape: parágrafos e tabelas que se repetem no alto e no pé de cada página (ou null)
+//   imagem: os bytes de um arquivo PNG, para os parágrafos com "imagem", no corpo ou no cabeçalho (ou null)
+//   margens, orientacao ('retrato' ou 'paisagem'): a folha (veja documento(), acima)
+export function montarDocx({ corpo, cabecalho = null, rodape = null, imagem = null, margens = {}, orientacao = 'retrato' }) {
   const temImagem = Boolean(imagem);
+  const temCabecalho = Array.isArray(cabecalho);
+  const temRodape = Array.isArray(rodape);
   return montarZip([
-    { nome: '[Content_Types].xml', bytes: utf8(tipos(temImagem)) },
+    { nome: '[Content_Types].xml', bytes: utf8(tipos(temImagem, temCabecalho, temRodape)) },
     { nome: '_rels/.rels', bytes: utf8(ligacoesDoPacote) },
-    { nome: 'word/document.xml', bytes: utf8(documento(corpo.join(''))) },
+    { nome: 'word/document.xml', bytes: utf8(documento(corpo.join(''), margens, orientacao, temCabecalho, temRodape)) },
     { nome: 'word/styles.xml', bytes: utf8(ESTILOS) },
     { nome: 'word/settings.xml', bytes: utf8(OPCOES) },
-    { nome: 'word/_rels/document.xml.rels', bytes: utf8(ligacoesDoDocumento(temImagem)) },
+    { nome: 'word/_rels/document.xml.rels', bytes: utf8(ligacoesDoDocumento(temImagem, temCabecalho, temRodape)) },
+    ...(temCabecalho ? [{ nome: 'word/header1.xml', bytes: utf8(parteDeTexto('hdr', cabecalho)) }] : []),
+    ...(temCabecalho && temImagem ? [{ nome: 'word/_rels/header1.xml.rels', bytes: utf8(ligacoesDoCabecalho) }] : []),
+    ...(temRodape ? [{ nome: 'word/footer1.xml', bytes: utf8(parteDeTexto('ftr', rodape)) }] : []),
     ...(temImagem ? [{ nome: 'word/media/logo.png', bytes: imagem }] : []),
   ]);
 }

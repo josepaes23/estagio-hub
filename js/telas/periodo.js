@@ -1,7 +1,7 @@
 // Cadastros > Período e rodízios: datas dos rodízios, feriados, atividades fixas, rotação das turmas e módulos.
 // Rodízios, feriados e atividades fixas valem para todos os períodos (9º ao 12º); a rotação e os módulos
 // são os do período escolhido.
-import { estado, aplicar, dadosNaTela, periodoEscolhido } from '../estado.js';
+import { estado, aplicar, aplicarComDesfazer, dadosNaTela, periodoEscolhido } from '../estado.js';
 import {
   DIAS, TURNOS, porId, moduloDaTurma, validarRotacao, metaPratica, diaDaSemana, feriadosDe, adicionarFeriado, removerFeriado,
   rotuloSlot, atividadesDe, adicionarAtividade, removerAtividade, periodosDe, temVariosPeriodos, definirCargaPeloCalendario,
@@ -47,7 +47,7 @@ function secaoAreas(dados, ui, doQualPeriodo) {
   return `
     <section class="secao">
       <h3>Áreas dos módulos${doQualPeriodo}</h3>
-      <p class="mudo">No Eletivo, cada grupo fica numa área, escolhida na aba Escalas (tabela dos grupos). A área vai no título do ofício.</p>
+      <p class="mudo">No Eletivo, cada grupo fica numa área, escolhida na aba Escalas (tabela dos grupos). A área vai no título do documento da escala.</p>
       <div class="tabela"><table class="tabela-areas">
         <thead><tr><th>Módulo</th><th>Áreas</th></tr></thead>
         <tbody>${linhas || '<tr><td colspan="2" class="mudo">Nenhum módulo deste período tem áreas.</td></tr>'}</tbody>
@@ -263,7 +263,7 @@ export const acoes = {
   },
   'remover-area'(botao) {
     const { modulo, area } = botao.dataset;
-    aplicar(removerArea(estado.dados, modulo, area), `Área removida: ${area}.`);
+    aplicarComDesfazer(removerArea(estado.dados, modulo, area), `Área removida: ${area}.`, `Área ${area} voltou à lista.`);
   },
   'trocar-carga-pelo-calendario'(campo) {
     const mensagem = campo.checked
@@ -299,11 +299,13 @@ export const acoes = {
   'remover-atividade'(botao) {
     const atividade = atividadesDe(estado.dados).find((a) => a.id === botao.dataset.id);
     const descricao = atividade ? `${atividade.nome} (${rotuloSlot(atividade.slot)})` : '';
-    aplicar(removerAtividade(estado.dados, botao.dataset.id), `Atividade fixa removida: ${descricao}.`);
+    aplicarComDesfazer(removerAtividade(estado.dados, botao.dataset.id), `Atividade fixa removida: ${descricao}.`,
+      `Atividade fixa ${descricao} voltou à lista.`);
   },
   'remover-feriado'(botao) {
     const data = botao.dataset.data;
     const feriado = feriadosDe(estado.dados).find((f) => f.data === data);
-    aplicar(removerFeriado(estado.dados, data), `Feriado removido: ${feriado ? feriado.nome : ''} (${formatarData(data)}).`);
+    const nome = `${feriado ? feriado.nome : ''} (${formatarData(data)})`;
+    aplicarComDesfazer(removerFeriado(estado.dados, data), `Feriado removido: ${nome}.`, `Feriado ${nome} voltou à lista.`);
   },
 };

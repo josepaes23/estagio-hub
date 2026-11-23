@@ -11,12 +11,14 @@
 // As ações de cada tela ficam no próprio arquivo da tela, em telas/.
 import {
   estado, fecharGavetas, restaurarExemplo, salvarTemaEscolhido, periodoEscolhido, escolherPeriodo, errosDoRodizioAtual,
+  desfazerRemocao,
 } from './estado.js';
 import { periodosDe, temVariosPeriodos } from './dominio/index.js';
-import { caixaDeAviso, descricaoDoCurso, seletorDePeriodo, focarBotaoMarcado } from './componentes.js';
+import { caixaDeAviso, descricaoDoCurso, seletorDePeriodo, focarBotaoMarcado, ajustarFolhas } from './componentes.js';
 import { telaPainel, acoes as acoesDoPainel } from './telas/painel.js';
 import { telaEscalas, acoes as acoesDasEscalas } from './telas/escalas.js';
-import { telaOficios, acoes as acoesDosOficios } from './telas/oficios.js';
+import { telaDocumentosDaEscala, acoes as acoesDosDocumentosDaEscala } from './telas/oficios.js';
+import { telaOficiosAdministrativos, acoes as acoesDosOficiosAdministrativos } from './telas/oficios-administrativos.js';
 import { gavetaDoTurno, acoes as acoesDoTurno } from './telas/turno.js';
 import { telaCadastros, acoes as acoesDosCadastros } from './telas/cadastros.js';
 import { gavetaDaFicha, podeFecharFicha, acoes as acoesDaFicha } from './telas/ficha-preceptor.js';
@@ -25,7 +27,8 @@ import { telaRelacoes, acoes as acoesDasRelacoes } from './telas/relacoes.js';
 const ABAS = [
   { id: 'painel', nome: 'Painel', tela: telaPainel },
   { id: 'escalas', nome: 'Escalas', tela: telaEscalas },
-  { id: 'oficios', nome: 'Ofícios', tela: telaOficios },
+  { id: 'documentos', nome: 'Documentos da escala', tela: telaDocumentosDaEscala },
+  { id: 'oficios', nome: 'Ofícios', tela: telaOficiosAdministrativos },
   { id: 'cadastros', nome: 'Cadastros', tela: telaCadastros },
   { id: 'relacoes', nome: 'Relações de alunos', tela: telaRelacoes },
 ];
@@ -49,6 +52,15 @@ const acoesGerais = {
   // botão sol/lua); assim, ele vai para o começo do conteúdo, que vem logo depois da mensagem, sem rolar a página.
   'fechar-aviso'() {
     estado.ui.aviso = null;
+    return () => {
+      const conteudo = document.querySelector('main');
+      if (conteudo) conteudo.focus({ preventScroll: true });
+    };
+  },
+  // O "Desfazer" da mensagem (depois de remover um feriado, uma atividade fixa ou uma área): volta aos dados de antes.
+  // A mensagem passa a dizer o que voltou; o foco vai para o começo do conteúdo, como no "×".
+  desfazer() {
+    desfazerRemocao();
     return () => {
       const conteudo = document.querySelector('main');
       if (conteudo) conteudo.focus({ preventScroll: true });
@@ -79,13 +91,19 @@ const acoesGerais = {
     estado.ui.tema = temaNaTela() === 'escuro' ? 'claro' : 'escuro';
     salvarTemaEscolhido(estado.ui.tema);
   },
+  // Folhas A4 numa tela mais estreita que elas (Ofícios e Documentos da escala): troca entre encolhidas para caber e o
+  // tamanho real. O botão tem id, então o foco volta para ele depois do redesenho.
+  'tamanho-da-folha'() {
+    estado.ui.folhasEmTamanhoReal = !estado.ui.folhasEmTamanhoReal;
+  },
 };
 
 const acoes = {
   ...acoesGerais,
   ...acoesDoPainel,
   ...acoesDasEscalas,
-  ...acoesDosOficios,
+  ...acoesDosDocumentosDaEscala,
+  ...acoesDosOficiosAdministrativos,
   ...acoesDoTurno,
   ...acoesDosCadastros,
   ...acoesDaFicha,
@@ -108,6 +126,7 @@ function desenhar() {
   document.getElementById('contexto').textContent = descricaoDoCurso(dados, variosPeriodos ? periodoEscolhido() : null);
   aplicarTema();
   document.getElementById('conteudo').innerHTML = barraDePeriodo(dados, ui, erros) + abaAberta.tela();
+  ajustarFolhas(); // folhas A4 mais largas que a tela: quanto encolher
   mostrarAviso(ui);
   document.getElementById('gaveta').innerHTML = gavetaAberta(ui);
 
@@ -162,27 +181,50 @@ function barraDePeriodo(dados, ui, erros) {
 
 // Botões das abas. Elas funcionam como um menu de navegação (mudam o endereço: #escalas, #cadastros...):
 // a aberta é marcada com aria-current="page", e o leitor de tela diz "página atual".
-// A aba Painel mostra quantos erros o rodízio em andamento tem, somando todos os períodos.
+// A aba Painel mostra quantos erros o rodízio em andamento tem, somando todos os períodos. O leitor de tela lê
+// "Painel 2 erros": a palavra fica num texto só para ele (.sr), como no seletor de período.
 function botoesDasAbas(ui, erros) {
   return ABAS.map((aba) => {
     const contador = aba.id === 'painel' && erros
-      ? `<span class="contador" aria-label="${erros} erros">${erros}</span>`
+      ? `<span class="contador">${erros}<span class="sr"> ${erros === 1 ? 'erro' : 'erros'}</span></span>`
       : '';
     const atual = aba.id === ui.aba ? ' aria-current="page"' : '';
     return `<button type="button"${atual} data-acao="abrir-aba" data-id="${aba.id}">${aba.nome}${contador}</button>`;
   }).join('');
 }
 
-// Mensagem da última ação, no cabeçalho fixo: fica à vista mesmo com a página rolada.
+// Mensagem da última ação: no computador, no cabeçalho fixo, abaixo das abas; no celular, numa barra fixa no pé
+// da tela (css/base.css). Nos dois, fica à vista mesmo com a página rolada.
 // As mensagens da gaveta aparecem dentro dela. O espaço #aviso já tem role="status" no index.html e só é
 // redesenhado quando a mensagem muda, para o leitor de tela não repetir a mesma mensagem a cada letra digitada.
 let avisoNaTela = null;
 function mostrarAviso(ui) {
-  const html = ui.aviso && !ui.aviso.naGaveta ? caixaDeAviso(ui.aviso, null, { fechar: true }) : '';
+  const html = ui.aviso && !ui.aviso.naGaveta ? caixaDeAviso(ui.aviso, null, { fechar: true, desfazer: Boolean(ui.aviso.desfazer) }) : '';
   if (html === avisoNaTela) return;
   document.getElementById('aviso').innerHTML = html;
   avisoNaTela = html;
+  medirMensagem();
 }
+
+// A altura da mensagem vai para a variável --altura-da-mensagem. No celular, o CSS usa a variável para dar esse
+// espaço no fim da página, embaixo da barra, e para o navegador deixar acima dela o campo que recebe o foco.
+// Ela é medida na hora em que a mensagem muda (antes de o foco ir para um campo com erro) e sempre que o tamanho
+// dela muda sozinho (a tela que gira, a janela que estreita).
+const espacoDaMensagem = document.getElementById('aviso');
+function medirMensagem() {
+  document.documentElement.style.setProperty('--altura-da-mensagem', `${espacoDaMensagem.offsetHeight}px`);
+}
+new ResizeObserver(medirMensagem).observe(espacoDaMensagem, { box: 'border-box' });
+
+// Quando a largura da página muda (a janela, a tela que gira), as folhas A4 encolhidas são recalculadas.
+// Só a largura importa: a altura muda a cada desenho e não mexe na conta.
+const areaDoConteudo = document.getElementById('conteudo');
+let larguraDoConteudo = 0;
+new ResizeObserver(() => {
+  if (areaDoConteudo.clientWidth === larguraDoConteudo) return;
+  larguraDoConteudo = areaDoConteudo.clientWidth;
+  ajustarFolhas();
+}).observe(areaDoConteudo);
 
 // Modo claro ou escuro. Sem escolha no botão sol/lua, a página segue o modo do computador
 // (e acompanha se ele mudar com a página aberta).

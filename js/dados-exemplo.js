@@ -114,6 +114,31 @@ export function criarDadosExemplo() {
     alocacoes,
     trocas: [],
     relacoes: [],
+    // Dados fictícios do modelo de autorização. Na implantação, a coordenação troca pelos dados institucionais.
+    configuracaoOficios: {
+      cidade: 'São Luís', uf: 'MA', modalidade: 'ESTÁGIO SUPERVISIONADO',
+      assunto: 'Solicitação de autorização para realização de ESTÁGIO SUPERVISIONADO.',
+      coordenador: 'Helena Martins (exemplo)', cargoCoordenador: 'Coordenadora do Curso de Medicina',
+      remetente: 'COORDENAÇÃO DE MEDICINA',
+      coordenadorEstagio: 'Paula Nascimento (exemplo)', cargoCoordenadorEstagio: 'Coordenadora de Estágio',
+      temSeguro: true, seguradora: 'SEGURADORA EXEMPLO S.A.', apolice: '0000000', vencimento: '2026-12-31',
+      emailContato: 'estagio.medicina@exemplo.test', // e-mail de contato da solicitação à Escola de Saúde Pública
+      ano: 2026, proximoNumero: 31,
+    },
+    destinatariosOficios: [
+      {
+        id: 'dest-municipal', orgao: 'Secretaria Municipal de Saúde — demonstração',
+        responsavel: 'Marina Exemplo', cargo: 'Secretária Municipal de Saúde', saudacao: 'Sra. Secretária,',
+        saudacaoSolicitacao: 'Prezada Secretária Municipal de Saúde Marina Exemplo,',
+        unidadeIds: ['u2', 'u3', 'u5', 'u7', 'u8'],
+      },
+      {
+        id: 'dest-estadual', orgao: 'Secretaria Estadual de Saúde — demonstração',
+        responsavel: 'Carlos Exemplo', cargo: 'Secretário Estadual de Saúde', saudacao: 'Sr. Secretário,',
+        unidadeIds: ['u1', 'u4', 'u6', 'u9'],
+      },
+    ],
+    oficios: [],
   };
 }
 

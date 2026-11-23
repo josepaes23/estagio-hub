@@ -33,21 +33,45 @@ export function telaPainel() {
     ${secaoUltimasAlteracoes(dados)}`;
 }
 
-// Erros e avisos do rodízio no período, com os erros primeiro. (A lista vem guardada: copia antes de ordenar.)
+// Os assuntos da lista "Precisa de atenção" (o assunto de cada pendência vem de js/dominio/pendencias.js), nesta
+// ordem; os assuntos que têm erro sobem para o começo. Pendência de assunto desconhecido vai para "Outros".
+const ASSUNTOS = [
+  ['periodo', 'Período e rodízios'],
+  ['escalas', 'Escalas'],
+  ['turmas', 'Turmas e alunos'],
+  ['carga', 'Carga horária e feriados'],
+  ['preceptores', 'Cadastro dos preceptores'],
+  ['relacoes', 'Relações de alunos'],
+];
+
+// Erros e avisos do rodízio no período, agrupados por assunto, com os erros primeiro em cada assunto.
+// (A lista vem guardada: copia antes de ordenar.)
 function secaoPendencias(rodizio) {
   const ORDEM = { erro: 0, aviso: 1 };
   const lista = [...pendenciasDoPeriodo(periodoEscolhido().id, rodizio.id)].sort((a, b) => ORDEM[a.nivel] - ORDEM[b.nivel]);
-  const itens = lista.map((pendencia) => `
-    <li>
-      <span class="nivel nivel-${pendencia.nivel}">${pendencia.nivel === 'erro' ? 'Erro' : 'Aviso'}</span>
-      <span class="txt">${escapar(pendencia.texto)}</span>
-      ${botaoIr('Abrir', pendencia.alvo, `Abrir: ${pendencia.texto}`)}
-    </li>`).join('');
+  const conhecidos = new Set(ASSUNTOS.map(([id]) => id));
+  const grupos = [...ASSUNTOS, ['outros', 'Outros']]
+    .map(([id, titulo]) => ({ titulo, itens: lista.filter((p) => (conhecidos.has(p.assunto) ? p.assunto : 'outros') === id) }))
+    .filter((grupo) => grupo.itens.length);
+  const temErro = (grupo) => grupo.itens.some((p) => p.nivel === 'erro');
+  grupos.sort((a, b) => Number(temErro(b)) - Number(temErro(a))); // a ordem fixa continua entre os que empatam
+
+  const assunto = ({ titulo, itens }) => `
+    <div class="pendencias-assunto">
+      <h4>${titulo} <span class="mudo">(${itens.length})</span></h4>
+      <ul>${itens.map((pendencia) => `
+        <li>
+          <span class="nivel nivel-${pendencia.nivel}">${pendencia.nivel === 'erro' ? 'Erro' : 'Aviso'}</span>
+          <span class="txt">${escapar(pendencia.texto)}</span>
+          ${botaoIr('Abrir', pendencia.alvo, `Abrir: ${pendencia.texto}`)}
+        </li>`).join('')}
+      </ul>
+    </div>`;
 
   return `
     <section class="secao">
       <h3>Precisa de atenção</h3>
-      ${itens ? `<ul class="pendencias">${itens}</ul>` : '<p class="mudo">Nada pendente neste rodízio.</p>'}
+      ${grupos.length ? `<div class="pendencias">${grupos.map(assunto).join('')}</div>` : '<p class="mudo">Nada pendente neste rodízio.</p>'}
     </section>`;
 }
 

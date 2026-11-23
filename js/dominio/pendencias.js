@@ -1,5 +1,7 @@
 // Problemas do rodízio, para a lista "Precisa de atenção" do painel.
-// Cada pendência tem um nivel, um texto e um alvo, que diz para onde o botão "Abrir" leva.
+// Cada pendência tem um nivel, um texto, um alvo, que diz para onde o botão "Abrir" leva, e um assunto, pelo qual o
+// painel agrupa a lista: 'periodo' (rodízios, semanas e horários), 'escalas' (turnos dos grupos), 'turmas' (alunos e
+// grupos), 'carga' (carga horária e feriados), 'preceptores' (cadastro) ou 'relacoes' (relações de alunos).
 // 'erro' é um problema que precisa ser resolvido (choque de horário, aluno sem escala, rotação errada);
 // 'aviso' pede revisão.
 import { porId } from './comum.js';
@@ -86,7 +88,7 @@ export function pendencias(dados, rodizioId) {
   const lista = [];
 
   [...validarRotacao(dados), ...conferirSemanas(dados)].forEach((texto) => {
-    lista.push({ nivel: 'erro', texto, alvo: { aba: 'cadastros', sub: 'periodo' } });
+    lista.push({ nivel: 'erro', texto, alvo: { aba: 'cadastros', sub: 'periodo' }, assunto: 'periodo' });
   });
 
   choques(dados, rodizioId).forEach((choque) => {
@@ -95,6 +97,7 @@ export function pendencias(dados, rodizioId) {
       nivel: 'erro',
       texto: `O grupo ${choque.grupoId} está com ${nomes} ao mesmo tempo (${rotuloSlot(choque.slot)}).`,
       alvo: turnoNaEscala(choque.alocacoes.at(-1).preceptorId, choque.slot),
+      assunto: 'escalas',
     });
   });
 
@@ -107,6 +110,7 @@ export function pendencias(dados, rodizioId) {
         nivel: 'erro',
         texto: `O grupo ${a.grupoId} está com ${nomeDe(a.preceptorId)} no horário de ${atividade.nome} (${rotuloSlot(a.slot)}).`,
         alvo: turnoNaEscala(a.preceptorId, a.slot),
+        assunto: 'escalas',
       });
     });
   });
@@ -118,6 +122,7 @@ export function pendencias(dados, rodizioId) {
       nivel: 'erro',
       texto: `${quantos} sem escala: ${semEscala.map((a) => a.nome).join(', ')}.`,
       alvo: { aba: 'cadastros', sub: 'turmas', turmaId: semEscala[0].turmaId },
+      assunto: 'turmas',
     });
   }
 
@@ -129,6 +134,7 @@ export function pendencias(dados, rodizioId) {
       nivel: 'aviso',
       texto: `O grupo ${grupo.id} está com ${quantos} alunos, acima dos ${ALUNOS_POR_GRUPO} de costume (caso especial).`,
       alvo: { aba: 'cadastros', sub: 'turmas', turmaId: grupo.turmaId },
+      assunto: 'turmas',
     });
   });
 
@@ -137,6 +143,7 @@ export function pendencias(dados, rodizioId) {
       nivel: 'aviso',
       texto: `${nomeDe(a.preceptorId)} tem o grupo ${a.grupoId} num turno que saiu do horário de preceptoria (${rotuloSlot(a.slot)}).`,
       alvo: turnoNaEscala(a.preceptorId, a.slot),
+      assunto: 'escalas',
     });
   });
 
@@ -150,15 +157,17 @@ export function pendencias(dados, rodizioId) {
         nivel: 'aviso',
         texto: `O grupo ${grupo.id} fecha ${carga.total} h de ${carga.meta} h práticas em ${modulo.nome} (faltam ${carga.falta} h).`,
         alvo: { aba: 'escalas', rodizioId, moduloId: modulo.id },
+        assunto: 'carga',
       });
     });
   });
 
-  // Com a carga pelo calendário, os turnos em feriado já ficam fora da conta; sem ela, pede para conferir a meta.
+  // Com a carga pelo calendário, os turnos em feriado já ficam fora da conta; sem ela, pede para conferir a meta ou
+  // ligar a opção (em Cadastros → Período e rodízios, onde o "Abrir" leva).
   const sobreAMeta = dados.cargaPeloCalendario
     ? 'Esses turnos já estão fora da carga horária.'
-    : 'Confira se a meta de horas já desconta o feriado.';
-  // Módulo com áreas (Eletivo): todo grupo da turma precisa de uma área, que vai no título do ofício.
+    : 'Confira se a meta de horas já desconta o feriado ou, em Cadastros → Período e rodízios, ligue “Contar a carga horária pelo calendário”.';
+  // Módulo com áreas (Eletivo): todo grupo da turma precisa de uma área, que vai no título do documento da escala.
   dados.modulos.filter((modulo) => areasDoModulo(modulo).length).forEach((modulo) => {
     const turmaId = turmaNoModulo(dados, rodizioId, modulo.id);
     if (!turmaId) return;
@@ -167,22 +176,25 @@ export function pendencias(dados, rodizioId) {
         nivel: 'aviso',
         texto: `O grupo ${grupo.id} está no ${modulo.nome} sem área escolhida.`,
         alvo: { aba: 'escalas', rodizioId, moduloId: modulo.id },
+        assunto: 'escalas',
       });
     });
   });
 
+  // "Finados (seg 02/11) cai em dia de estágio de 25 grupos (49 turnos). Confira…"
   turnosEmFeriado(dados, rodizioId).forEach(({ feriado, dia, turnos, grupos }) => {
     const abreviado = DIAS.find((d) => d.id === dia).abreviado.toLowerCase();
+    const quantos = `${grupos} ${grupos === 1 ? 'grupo' : 'grupos'} (${turnos} ${turnos === 1 ? 'turno' : 'turnos'})`;
     lista.push({
       nivel: 'aviso',
-      texto: `${feriado.nome} (${abreviado} ${diaEMes(feriado.data)}): ${turnos} turnos com grupo nesse dia, de ${grupos} grupos. `
-        + sobreAMeta,
-      alvo: { aba: 'escalas', rodizioId },
+      texto: `${feriado.nome} (${abreviado} ${diaEMes(feriado.data)}) cai em dia de estágio de ${quantos}. ${sobreAMeta}`,
+      alvo: { aba: 'cadastros', sub: 'periodo' },
+      assunto: 'carga',
     });
   });
 
   conferirHorarios(dados).forEach((texto) => {
-    lista.push({ nivel: 'aviso', texto, alvo: { aba: 'cadastros', sub: 'periodo' } });
+    lista.push({ nivel: 'aviso', texto, alvo: { aba: 'cadastros', sub: 'periodo' }, assunto: 'periodo' });
   });
 
   dados.preceptores.forEach((preceptor) => {
@@ -192,6 +204,7 @@ export function pendencias(dados, rodizioId) {
         nivel: 'aviso',
         texto: `Cadastro de ${preceptor.nome} incompleto: falta ${faltam.join(', ')}.`,
         alvo: { aba: 'cadastros', sub: 'preceptores', ficha: preceptor.id },
+        assunto: 'preceptores',
       });
     }
     if (statusRelacao(dados, preceptor.id) === 'desatualizada') {
@@ -199,6 +212,7 @@ export function pendencias(dados, rodizioId) {
         nivel: 'aviso',
         texto: `A relação de alunos de ${preceptor.nome} mudou depois da última emissão.`,
         alvo: { aba: 'relacoes', preceptorId: preceptor.id },
+        assunto: 'relacoes',
       });
     }
   });

@@ -1,11 +1,18 @@
-// Testes dos arquivos para baixar (js/exportar/): o PDF e o Word dos ofícios.
+// Testes dos arquivos para baixar (js/exportar/): documentos da escala e ofícios administrativos em PDF e Word.
 // Para rodar, na pasta do projeto: node --test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { montarPdf, larguraDoTexto, A4, mm } from '../js/exportar/pdf.js';
-import { montarZip } from '../js/exportar/docx.js';
+import { montarPdf, larguraDoTexto, A4, A4_PAISAGEM, mm } from '../js/exportar/pdf.js';
+import { montarZip, montarDocx, paragrafoDocx } from '../js/exportar/docx.js';
 import { folhasDoOficio, oficioEmPdf, oficioEmDocx, CORES_DO_DOCUMENTO } from '../js/exportar/oficio.js';
-import { oficio, dadosDoPeriodo } from '../js/dominio/index.js';
+import {
+  folhaDoOficioAdministrativo, oficioAdministrativoEmPdf, oficioAdministrativoEmDocx, trechosDaSolicitacao,
+  folhasDaSolicitacaoAEscola,
+} from '../js/exportar/oficio-administrativo.js';
+import {
+  oficio, dadosDoPeriodo, candidatosDeOficio, rascunhoDeOficio, MODELO_SOLICITACAO_MUNICIPAL,
+  preceptoresDaSolicitacao, rascunhoDaSolicitacaoAEscola,
+} from '../js/dominio/index.js';
 import { criarExemploInicial } from '../js/dados-exemplo.js';
 
 // Leitor de PDF dos testes ----------------------------------------------------------------------------------
@@ -499,6 +506,54 @@ test('o zip guarda os arquivos inteiros, com o índice e o código de conferênc
   assert.equal(arquivos.get('vazio.txt').length, 0);
 });
 
+test('o Word pode ter cabeçalho e rodapé, com a logo e o número da página', () => {
+  const docx = lerDocx(montarDocx({
+    corpo: [paragrafoDocx({ linhas: ['Corpo do ofício'] })],
+    cabecalho: [
+      paragrafoDocx({ imagem: { largura: 70, altura: 66, descricao: 'Logo do CEUMA' } }),
+      paragrafoDocx({ linhas: ['UNIVERSIDADE CEUMA'], negrito: true, letra: 'Calibri', recuoEsquerdo: 100 }),
+    ],
+    rodape: [paragrafoDocx({ alinhar: 'direita', trechos: [{ campo: 'PAGE', texto: '1' }] })],
+    imagem: PNG_DE_MENTIRA,
+    orientacao: 'paisagem',
+    margens: { superior: mm(25), direita: mm(19.5), inferior: mm(20), esquerda: mm(25), cabecalho: mm(5), rodape: mm(10.6) },
+  }));
+  ['word/header1.xml', 'word/footer1.xml', 'word/_rels/header1.xml.rels'].forEach((parte) => assert.ok(docx.arquivos.has(parte), `falta ${parte}`));
+  const tipos = docx.textoDe('[Content_Types].xml');
+  assert.match(tipos, /PartName="\/word\/header1\.xml" ContentType="[^"]*wordprocessingml\.header\+xml"/);
+  assert.match(tipos, /PartName="\/word\/footer1\.xml" ContentType="[^"]*wordprocessingml\.footer\+xml"/);
+  // O documento aponta para o cabeçalho e o rodapé; as referências vêm antes do tamanho da folha, como o Word exige.
+  const [, idCabecalho, idRodape] = docx.documento.match(/<w:sectPr><w:headerReference w:type="default" r:id="(\w+)"\/><w:footerReference w:type="default" r:id="(\w+)"\/><w:pgSz /);
+  const ligacoes = docx.textoDe('word/_rels/document.xml.rels');
+  assert.match(ligacoes, new RegExp(`Id="${idCabecalho}" Type="[^"]*/header" Target="header1\\.xml"`));
+  assert.match(ligacoes, new RegExp(`Id="${idRodape}" Type="[^"]*/footer" Target="footer1\\.xml"`));
+  // A logo do cabeçalho: a ligação fica nas ligações do próprio cabeçalho.
+  const cabecalho = docx.textoDe('word/header1.xml');
+  const [, idDaLogo] = cabecalho.match(/<a:blip r:embed="(\w+)"\/>/);
+  assert.match(docx.textoDe('word/_rels/header1.xml.rels'), new RegExp(`Id="${idDaLogo}" Type="[^"]*/image" Target="media/logo\\.png"`));
+  assert.match(cabecalho, /<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"\/>/);
+  assert.match(cabecalho, /<w:ind w:left="2000"\/>/);
+  assert.match(cabecalho, /UNIVERSIDADE CEUMA/);
+  // O número da página é um campo do Word, que ele atualiza sozinho.
+  assert.match(docx.textoDe('word/footer1.xml'), /<w:fldSimple w:instr=" PAGE ">.*<w:t xml:space="preserve">1<\/w:t>.*<\/w:fldSimple>/);
+  // As margens e as distâncias do cabeçalho e do rodapé.
+  assert.match(docx.documento, /<w:pgMar w:top="1417" w:right="1106" w:bottom="1134" w:left="1417" w:header="283" w:footer="601" /);
+  // Sem cabeçalho e rodapé, nada disso entra.
+  const simples = lerDocx(montarDocx({ corpo: [paragrafoDocx({ linhas: ['x'] })] }));
+  assert.ok(!simples.arquivos.has('word/header1.xml') && !simples.arquivos.has('word/footer1.xml'));
+  assert.doesNotMatch(simples.documento, /headerReference|footerReference/);
+});
+
+test('no Word, um parágrafo pode ter uma tabulação à direita (número à esquerda e data à direita)', () => {
+  const xml = paragrafoDocx({
+    tabDireita: 600, letra: 'Calibri',
+    trechos: [{ texto: 'Ofício nº 1', negrito: true }, { tab: true }, { texto: 'São Luís, 19 de novembro de 2026.', letra: 'Times New Roman' }],
+  });
+  assert.match(xml, /<w:tabs><w:tab w:val="right" w:pos="12000"\/><\/w:tabs>/);
+  assert.match(xml, /<w:r><w:tab\/><\/w:r>/);
+  assert.match(xml, /<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"\/>[^]*São Luís/);
+});
+
 test('o Word do ofício é um zip com as partes que o Word espera, a folha A4 e a letra Arial', () => {
   const docx = lerDocx(oficioEmDocx(oficioDeExemplo('p12', 'el'), comLogo));
   assert.deepEqual([...docx.arquivos.keys()], ['[Content_Types].xml', '_rels/.rels', 'word/document.xml', 'word/styles.xml',
@@ -620,4 +675,381 @@ test('texto com sinais de XML ou letra de controle não estraga o Word', () => {
   assert.ok(vazio.paragrafos.some((p) => p.linhas.includes('NENHUM ALUNO NESTE GRUPO')));
   // Ofício sem folha nenhuma ainda é um Word que abre (uma página em branco).
   lerDocx(oficioEmDocx({ arquivo: 'vazio', modulos: [] }));
+});
+
+function oficioAdministrativoDeExemplo() {
+  const dados = criarExemploInicial();
+  const candidato = candidatosDeOficio(dados, 'r3', 'B1')[0];
+  return rascunhoDeOficio(dados, {
+    rodizioId: 'r3', grupoId: 'B1', candidatoId: candidato.id, data: '2026-11-17',
+  });
+}
+
+test('o ofício administrativo desenha uma folha A4 com os campos do modelo de autorização', () => {
+  const oficioAdministrativo = oficioAdministrativoDeExemplo();
+  const folha = folhaDoOficioAdministrativo(oficioAdministrativo);
+  const texto = folha.filter((comando) => comando.tipo === 'texto').map((comando) => comando.texto).join(' ').replace(/\s+/g, ' ');
+
+  assert.match(texto, /Ofício Nº 031\/2026/);
+  assert.ok(texto.includes(oficioAdministrativo.destinatarioOrgao));
+  assert.ok(texto.includes(oficioAdministrativo.preceptor));
+  assert.ok(texto.includes(oficioAdministrativo.unidade));
+  assert.ok(texto.includes(oficioAdministrativo.apolice));
+  assert.ok(texto.includes(oficioAdministrativo.coordenador));
+  assert.ok(texto.includes('assegurados pelo INSS'));
+  assert.ok(folha.every((comando) => comando.x >= 0 && comando.y >= 0));
+  assert.ok(Math.max(...folha.map((comando) => comando.y + (comando.tamanho || comando.altura || 0))) < A4.altura - mm(20));
+});
+
+test('no PDF da autorização, o corpo sai justificado, como na prévia e no Word', () => {
+  const textos = folhaDoOficioAdministrativo(oficioAdministrativoDeExemplo()).filter((c) => c.tipo === 'texto');
+  const margem = mm(19.05);
+  const direita = A4.largura - margem;
+  const fimDe = (comandos) => Math.max(...comandos.map((c) => c.x + larguraDoTexto(c.texto, c.tamanho, c.negrito)));
+  const inicio = textos.find((c) => c.texto === 'Solicitamos').y;
+  const fim = textos.find((c) => c.texto === 'SEGURADORA:').y;
+  const linhas = [...new Set(textos.map((c) => c.y))].filter((y) => y >= inicio && y < fim).sort((a, b) => a - b)
+    .map((y) => textos.filter((c) => c.y === y));
+  assert.ok(linhas.length >= 3, 'o corpo tem várias linhas');
+  // Cada linha, menos a última, vai de uma margem à outra; a primeira começa com o recuo de 12,5 mm.
+  linhas.slice(0, -1).forEach((linha, i) => assert.ok(Math.abs(fimDe(linha) - direita) < 0.5, `a linha ${i + 1} do corpo não chega à margem`));
+  assert.ok(perto(Math.min(...linhas[0].map((c) => c.x)), margem + mm(12.5)));
+  linhas.slice(1).forEach((linha) => assert.ok(perto(Math.min(...linha.map((c) => c.x)), margem)));
+  // A última linha não é esticada, e nenhum espaço vira texto desenhado.
+  assert.ok(fimDe(linhas.at(-1)) < direita - 1);
+  assert.ok(textos.every((c) => c.texto.trim()), 'espaço em branco não é desenhado');
+});
+
+test('o ofício administrativo vira PDF e Word com uma página e as margens do modelo', () => {
+  const oficioAdministrativo = oficioAdministrativoDeExemplo();
+  const pdf = lerPdf(oficioAdministrativoEmPdf(oficioAdministrativo));
+  assert.equal(pdf.paginas.length, 1);
+  const titulo = pdf.objetos.get(pdf.referencia(pdf.final, 'Info')).match(/\/Title <FEFF([0-9A-F]+)>/)[1];
+  assert.equal(titulo.match(/..../g).map((codigo) => String.fromCharCode(parseInt(codigo, 16))).join(''), 'OFÍCIO 031-2026');
+
+  const docx = lerDocx(oficioAdministrativoEmDocx(oficioAdministrativo, { imagem: PNG_DE_MENTIRA }));
+  const texto = docx.paragrafos.flatMap((p) => p.linhas).join(' ');
+  assert.ok(texto.includes('Ofício Nº 031/2026'));
+  assert.ok(texto.includes(oficioAdministrativo.preceptor));
+  assert.ok(texto.includes(oficioAdministrativo.destinatarioCargo));
+  assert.match(docx.documento, /<w:pgMar w:top="1440" w:right="1080" w:bottom="1440" w:left="1080" /);
+  assert.deepEqual([...docx.arquivos.get('word/media/logo.png')], [...PNG_DE_MENTIRA]);
+});
+
+function solicitacaoMunicipalDeExemplo() {
+  const dados = criarExemploInicial();
+  const candidato = candidatosDeOficio(dados, 'r3', 'B1')[0];
+  return rascunhoDeOficio(dados, {
+    modelo: MODELO_SOLICITACAO_MUNICIPAL,
+    rodizioId: 'r3', grupoId: 'B1', candidatoId: candidato.id, data: '2026-11-19',
+  });
+}
+
+// A solicitação à Secretaria Municipal (modelo do arquivo 4, lido mascarado): A4 deitado, cabeçalho com a logo e a
+// instituição, o pedido num parágrafo, a tabela dos alunos (7 colunas), três assinaturas sem nomes e o número da página.
+
+test('a solicitação municipal desenha o modelo inteiro numa folha A4 deitada', () => {
+  const solicitacao = solicitacaoMunicipalDeExemplo();
+  const logo = { jpeg: Uint8Array.of(1), png: Uint8Array.of(1), largura: 160, altura: 152 };
+  const folha = folhaDoOficioAdministrativo(solicitacao, { logo });
+  const textos = folha.filter((c) => c.tipo === 'texto');
+  const junto = semEspacos(textos.map((c) => c.texto).join(''));
+  const tem = (esperado) => assert.ok(junto.includes(semEspacos(esperado)), `falta "${esperado}"`);
+
+  // Cabeçalho e rodapé.
+  ['UNIVERSIDADE CEUMA', 'COORDENAÇÃO DE ESTÁGIO', 'COORDENAÇÃO DE MEDICINA'].forEach((linha) => {
+    const comando = textos.find((c) => c.texto === linha);
+    assert.ok(comando && comando.negrito, `falta "${linha}" em negrito`);
+    assert.ok(perto(comando.x, mm(25 + 52.5)), `"${linha}" começa depois da logo`);
+  });
+  const [imagem] = folha.filter((c) => c.tipo === 'imagem');
+  assert.ok(perto(imagem.x, mm(25 + 14.2)) && perto(imagem.altura, mm(23.3)) && imagem.y < mm(25));
+  const pagina = textos.find((c) => c.texto === '1' && c.y > A4_PAISAGEM.altura - mm(20));
+  assert.ok(pagina, 'o número da página fica no rodapé');
+  assert.ok(perto(pagina.x + larguraDoTexto('1', pagina.tamanho, pagina.negrito), A4_PAISAGEM.largura - mm(19.5)));
+
+  // O texto, com os dados do rascunho no lugar certo.
+  [
+    `Ofício Ceuma nº ${solicitacao.numero}/CEUMA`, 'São Luís, 19 de novembro de 2026.', 'Da: COORDENAÇÃO DE MEDICINA',
+    `Para: ${solicitacao.destinatarioOrgao.toLocaleUpperCase('pt-BR')}`, solicitacao.saudacao,
+    'Solicitamos a V. Sª estágio supervisionado para o curso de MEDICINA,',
+    `${solicitacao.periodo} PERÍODO, MÓDULO DE ${solicitacao.modulo},`, 'que deverá ser realizado de 30/10/2026 à 11/12/2026',
+    `na ${solicitacao.unidade.toLocaleUpperCase('pt-BR')}.`, `durante os dias de ${solicitacao.dias} no turno ${solicitacao.turno} (07:00 às 11:00).`,
+    `A preceptoria será feita por ${solicitacao.preceptor}, CRM/MA ${solicitacao.crm}.`,
+    `A carga horária TOTAL ${solicitacao.cargaTotal}H será de acordo com as tabelas abaixo.`,
+  ].forEach(tem);
+  // O número do ofício à esquerda e a data alinhada à margem direita, na mesma linha.
+  const numero = textos.find((c) => c.texto.startsWith('Ofício'));
+  const data = textos.filter((c) => c.y === numero.y).at(-1);
+  assert.ok(perto(numero.x, mm(25)) && perto(data.x + larguraDoTexto(data.texto, data.tamanho, data.negrito), A4_PAISAGEM.largura - mm(19.5), 0.5));
+  assert.ok(numero.negrito && !data.negrito);
+
+  // A tabela: o cabeçalho, uma linha por aluno e o período do turno do grupo (manhã, aqui).
+  [`${solicitacao.periodo} ${solicitacao.grupo}`, 'Nome do aluno', 'R.A', 'Apólice de seguro', solicitacao.seguradora.toLocaleUpperCase('pt-BR'),
+    'CH TOTAL', 'MATUTINO', 'VESPERTINO', '30/10/26 A 11/12/26', '07H ÀS 11H'].forEach(tem);
+  solicitacao.alunos.forEach((aluno, i) => [`${i + 1}`, aluno.nome, `RA: ${aluno.matricula}`, solicitacao.apolice,
+    `${solicitacao.cargaMatutina + solicitacao.cargaVespertina}H`].forEach(tem));
+  const bordas = folha.filter((c) => c.tipo === 'retangulo' && c.borda);
+  const largura = A4_PAISAGEM.largura - mm(25) - mm(19.5);
+  assert.ok(bordas.some((c) => perto(c.x, mm(25), 1) && perto(c.largura, largura * 17 / 252.3, 1)), 'a 1ª coluna tem a largura do modelo');
+
+  // As três assinaturas, sem nomes (só o cargo), como no modelo.
+  ['Assinatura/Carimbo', solicitacao.cargoCoordenador, solicitacao.cargoCoordenadorEstagio, 'Autorização/Assinatura/Carimbo'].forEach(tem);
+  assert.equal(textos.filter((c) => c.texto === 'Assinatura/Carimbo').length, 2);
+  assert.ok(!junto.includes(semEspacos(solicitacao.coordenador)) && !junto.includes(semEspacos(solicitacao.coordenadorEstagio)));
+
+  // Tudo dentro da folha deitada; o texto do corpo entre as margens.
+  folha.forEach((c) => {
+    const direita = c.tipo === 'texto' ? c.x + larguraDoTexto(c.texto, c.tamanho, c.negrito) : c.x + c.largura;
+    const embaixo = c.tipo === 'texto' ? c.y : c.y + c.altura;
+    assert.ok(c.x >= 0 && direita <= A4_PAISAGEM.largura && c.y >= 0 && embaixo <= A4_PAISAGEM.altura, `fora da folha: ${c.tipo} "${c.texto || ''}"`);
+  });
+  textos.filter((c) => c.y > mm(40) && c.y < A4_PAISAGEM.altura - mm(20) && !/Assinatura|Autorização|Coordenador|_/.test(c.texto))
+    .forEach((c) => assert.ok(c.x >= mm(25) - 0.01 && c.x + larguraDoTexto(c.texto, c.tamanho, c.negrito) <= A4_PAISAGEM.largura - mm(19.5) + 0.5, `"${c.texto}" passa da margem`));
+});
+
+test('na solicitação, a unidade leva "no" ou "na" conforme o nome', () => {
+  const comUnidade = (unidade) => {
+    const trechos = trechosDaSolicitacao({ ...solicitacaoMunicipalDeExemplo(), unidade });
+    const i = trechos.findIndex((t) => t.texto === `${unidade.toLocaleUpperCase('pt-BR')}.`);
+    return `${trechos[i - 1].texto}${trechos[i].texto}`;
+  };
+  assert.equal(comUnidade('UBS Centro'), ', na UBS CENTRO.');
+  assert.equal(comUnidade('Unidade Básica de Saúde Vila Nova'), ', na UNIDADE BÁSICA DE SAÚDE VILA NOVA.');
+  assert.equal(comUnidade('Maternidade Estadual'), ', na MATERNIDADE ESTADUAL.');
+  assert.equal(comUnidade('UPA Norte'), ', na UPA NORTE.');
+  assert.equal(comUnidade('Hospital Estadual'), ', no HOSPITAL ESTADUAL.');
+  assert.equal(comUnidade('CAPS Centro'), ', no CAPS CENTRO.');
+  assert.equal(comUnidade('Centro de Saúde do Bairro'), ', no CENTRO DE SAÚDE DO BAIRRO.');
+});
+
+test('na solicitação, o turno da tarde vai na coluna VESPERTINO, e a manhã fica em branco', () => {
+  const solicitacao = { ...solicitacaoMunicipalDeExemplo(), turno: 'VESPERTINO', horario: '13:00–17:00', cargaMatutina: 0, cargaVespertina: 24 };
+  const textos = folhaDoOficioAdministrativo(solicitacao).filter((c) => c.tipo === 'texto');
+  const naColuna = (titulo) => {
+    const coluna = textos.filter((c) => c.texto === titulo).at(-1); // o da tabela (o corpo também diz o turno)
+    return textos.filter((c) => c.y > coluna.y && Math.abs(c.x - coluna.x) < mm(20) && /\d/.test(c.texto)).map((c) => c.texto);
+  };
+  assert.ok(naColuna('VESPERTINO').some((t) => t.includes('13H')));
+  assert.deepEqual(naColuna('MATUTINO'), []);
+  assert.ok(semEspacos(textos.map((c) => c.texto).join('')).includes(semEspacos('no turno VESPERTINO (13:00 às 17:00).')));
+});
+
+test('a solicitação municipal vira PDF e Word A4 deitados, com cabeçalho, rodapé e uma página só', () => {
+  const solicitacao = solicitacaoMunicipalDeExemplo();
+  const logo = { jpeg: Uint8Array.of(0xFF, 0xD8, 0xFF, 0xD9), png: PNG_DE_MENTIRA, largura: 160, altura: 152 };
+  const pdf = lerPdf(oficioAdministrativoEmPdf(solicitacao, { logo }));
+  assert.equal(pdf.paginas.length, 1);
+  assert.match(pdf.paginas[0].pagina, new RegExp(`/MediaBox \\[0 0 ${A4_PAISAGEM.largura} ${A4_PAISAGEM.altura}\\]`));
+  assert.match(pdf.paginas[0].conteudo, /\/Im1 Do/);
+
+  const docx = lerDocx(oficioAdministrativoEmDocx(solicitacao, { logo }));
+  assert.match(docx.documento, /<w:pgSz w:w="16838" w:h="11906" w:orient="landscape"\/>/);
+  assert.match(docx.documento, /<w:pgMar w:top="1417" w:right="1106" w:bottom="1134" w:left="1417" w:header="283" w:footer="601" /);
+  const cabecalho = docx.textoDe('word/header1.xml');
+  ['UNIVERSIDADE CEUMA', 'COORDENAÇÃO DE ESTÁGIO', 'COORDENAÇÃO DE MEDICINA'].forEach((linha) => assert.ok(cabecalho.includes(linha)));
+  assert.match(cabecalho, /<a:blip r:embed="\w+"\/>/);
+  assert.match(docx.textoDe('word/footer1.xml'), /w:instr=" PAGE "/);
+
+  const texto = docx.paragrafos.flatMap((paragrafo) => paragrafo.linhas).join(' ');
+  [`Ofício Ceuma nº ${solicitacao.numero}/CEUMA`, 'Da: COORDENAÇÃO DE MEDICINA', 'Nome do aluno', 'R.A', 'CH TOTAL',
+    'Autorização/Assinatura/Carimbo', solicitacao.cargoCoordenadorEstagio].forEach((t) => assert.ok(texto.includes(t), `falta "${t}"`));
+  solicitacao.alunos.forEach((aluno) => assert.ok(texto.includes(aluno.nome) && texto.includes(`RA: ${aluno.matricula}`)));
+  // A tabela dos alunos (7 colunas, da margem à margem) e a das assinaturas; MATUTINO e VESPERTINO juntam as linhas dos alunos.
+  const [alunos, assinaturas] = docx.tabelas;
+  assert.equal(docx.tabelas.length, 2);
+  assert.equal(alunos.colunas.length, 7);
+  assert.ok(perto(alunos.largura, Math.round((A4_PAISAGEM.largura - mm(44.5)) * 20), 10));
+  assert.deepEqual(alunos.linhas.slice(1).map((linha) => linha.slice(5).map((c) => c.juncao)),
+    solicitacao.alunos.map((_, i) => (i === 0 ? ['inicio', 'inicio'] : ['continua', 'continua'])));
+  assert.equal(assinaturas.linhas.length, 1);
+  // Letras do modelo: Calibri no texto, Times New Roman no cabeçalho da tabela.
+  assert.match(docx.documento, /w:ascii="Calibri"/);
+  assert.match(alunos.xml, /w:ascii="Times New Roman"/);
+});
+
+// A solicitação à Escola de Saúde Pública (modelo do arquivo 3, lido mascarado): A4 em pé, várias páginas — a carta,
+// o kit estágio, a ficha do docente com os dados do estágio e a relação de alunos por grupo (com CPF, só no arquivo).
+function solicitacaoAEscolaDeExemplo() {
+  const dados = criarExemploInicial();
+  const vista = dadosDoPeriodo(dados, 'p9');
+  const completo = (p) => ['cpf', 'crm', 'graduacao', 'matricula', 'endereco', 'bairro', 'cep', 'cidade', 'uf', 'celular', 'email'].every((c) => p[c]);
+  const escolhido = preceptoresDaSolicitacao(vista).find((p) => completo(vista.preceptores.find((x) => x.id === p.id)));
+  return rascunhoDaSolicitacaoAEscola(vista, { preceptorId: escolhido.id, data: '2026-11-20' });
+}
+const MARGENS_DA_ESCOLA = { superior: mm(25.4), direita: mm(19.9), inferior: mm(17.5), esquerda: mm(22.5) };
+const textosDaPagina = (pagina) => pagina.filter((c) => c.tipo === 'texto');
+const juntoDaPagina = (pagina) => semEspacos(textosDaPagina(pagina).map((c) => c.texto).join(''));
+
+test('a solicitação à Escola sai em várias folhas: carta, kit, docente e dados do estágio, relação de alunos', () => {
+  const oficio = solicitacaoAEscolaDeExemplo();
+  const logo = { jpeg: Uint8Array.of(1), png: Uint8Array.of(1), largura: 160, altura: 160 };
+  const paginas = folhasDaSolicitacaoAEscola(oficio, { logo });
+  assert.ok(paginas.length >= 4);
+  const junto = paginas.map(juntoDaPagina);
+  const naPagina = (i, esperado) => assert.ok(junto[i].includes(semEspacos(esperado)), `falta "${esperado}" na folha ${i + 1}`);
+  const emAlguma = (esperado) => assert.ok(junto.some((j) => j.includes(semEspacos(esperado))), `falta "${esperado}"`);
+
+  // 1. A carta.
+  [`Ofício n° ${oficio.numero}/CEUMA`, 'São Luís (MA), 20 de novembro de 2026.', 'À Direção da Escola de Saúde Pública do Estado do Maranhão',
+    'Assunto: Solicitação de autorização para campo de estágio', 'Senhor (a) Diretor (a),',
+    `Venho por meio deste, solicitar a V.Sa a autorização para realização do INTERNATO MÉDICO, MÓDULO ${oficio.modulo}, ${oficio.periodo} PERÍODO na ${oficio.unidade}`,
+    `${oficio.preceptor}, CRM ${oficio.crm}`, `no período de ${oficio.inicio.split('-').reverse().join('/')} a ${oficio.fim.split('-').reverse().join('/')}.`,
+    'Encaminhamos em anexo, os dados para cadastro do supervisor de campo e a relação dos alunos para o estágio curricular com carga horária abaixo discriminada.',
+    'Atenciosamente,', 'Assinatura/ carimbo', oficio.cargoCoordenadorEstagio].forEach((t) => naPagina(0, t));
+  if (oficio.diasManha) naPagina(0, `nos dias de ${oficio.diasManha} no turno MATUTINO (${oficio.horarioManha})`);
+  if (oficio.diasTarde) naPagina(0, `${oficio.diasTarde} no turno VESPERTINO (${oficio.horarioTarde})`);
+  naPagina(0, oficio.tratamento === 'Dra.' ? 'sob a supervisão da preceptora' : oficio.tratamento === 'Dr.' ? 'sob a supervisão do preceptor' : 'sob a supervisão do(a) preceptor(a)');
+
+  // 2. O kit estágio, com o quadro de recebimento.
+  ['KIT ESTÁGIO', `Conforme a ${oficio.portaria} - É de responsabilidade das Instituições formadoras`, 'Equipamento de Proteção Individual (EPI)',
+    'Item', 'Material', 'Quantidade/Local de Entrega', ...oficio.kit.flatMap((item) => [item.material, item.quantidade]),
+    'PARA USO EXCLUSIVO DA UNIDADE DE SAÚDE', 'Recebido por:', 'Data da entrega: _____/_____/______', 'Unidade de Saúde da SES']
+    .forEach((t) => naPagina(1, t));
+
+  // 3. O docente de estágio (da ficha, com o CPF completo) e os dados do estágio.
+  const { docente } = oficio;
+  ['DOCENTE DE ESTÁGIO', 'Nome completo', docente.nome.toLocaleUpperCase('pt-BR'), 'CPF', docente.cpf, `CRM ${docente.crm}`,
+    'Matricula Uniceuma', docente.matricula, 'UNICEUMA', docente.cep, docente.celular, docente.email, 'Trabalha em Unidade de Saúde da SES?',
+    'DADOS DO ESTÁGIO', '( X ) Estágio Curricular', 'Disciplina', oficio.modulo, 'N° total de grupos', String(oficio.totalGrupos),
+    'N° total de alunos', String(oficio.totalAlunos), 'Carga horária total', `${oficio.cargaTotal}h`, 'Número de semanas', String(oficio.semanas),
+    'Apólice de seguro', oficio.apolice, 'Seguradora'].forEach((t) => naPagina(2, t));
+  naPagina(2, docente.ses.trabalha ? '(   ) não   ( x ) sim' : '( x ) não   (   ) sim');
+
+  // 4. A relação de alunos: uma tabela por grupo, com nome em maiúsculas, matrícula e CPF.
+  emAlguma('RELAÇÃO DE ALUNOS POR GRUPO');
+  oficio.grupos.forEach((grupo) => {
+    [`GRUPO ${grupo.grupoId}`, `Dias da semana: ${grupo.dias}`].forEach(emAlguma);
+    grupo.alunos.forEach((aluno) => [aluno.nome.toLocaleUpperCase('pt-BR'), aluno.matricula, aluno.cpf].forEach(emAlguma));
+    // A tabela de um grupo fica inteira numa folha só.
+    const folhas = junto.map((j, i) => (j.includes(semEspacos(`GRUPO ${grupo.grupoId}`)) ? i : -1)).filter((i) => i >= 0);
+    const folha = folhas.find((i) => grupo.alunos.every((aluno) => junto[i].includes(aluno.cpf)));
+    assert.ok(folha !== undefined, `a tabela do grupo ${grupo.grupoId} ficou partida`);
+  });
+  emAlguma(`colocamo-nos à disposição através do (s) e-mail (s): (${oficio.emailContato}).`);
+  assert.equal(junto.at(-1).split(semEspacos('Assinatura/ carimbo')).length - 1, 2, 'a última folha fecha com as duas assinaturas');
+
+  // Em toda folha: o cabeçalho (logo e instituição), o número da folha no rodapé, e nada fora da folha ou das margens.
+  paginas.forEach((pagina, i) => {
+    const textos = textosDaPagina(pagina);
+    ['UNIVERSIDADE CEUMA', 'COORDENAÇÃO DE ESTÁGIO', 'COORDENAÇÃO DE MEDICINA'].forEach((linha) => assert.ok(textos.some((c) => c.texto === linha && c.negrito)));
+    assert.equal(pagina.filter((c) => c.tipo === 'imagem').length, 1);
+    const numero = textos.filter((c) => c.y > A4.altura - MARGENS_DA_ESCOLA.inferior).map((c) => c.texto);
+    assert.deepEqual(numero, [String(i + 1)], `folha ${i + 1} sem o número`);
+    pagina.forEach((c) => {
+      const direita = c.tipo === 'texto' ? c.x + larguraDoTexto(c.texto, c.tamanho, c.negrito) : c.x + c.largura;
+      const embaixo = c.tipo === 'texto' ? c.y : c.y + c.altura;
+      assert.ok(c.x >= 0 && direita <= A4.largura && c.y >= 0 && embaixo <= A4.altura, `fora da folha ${i + 1}: "${c.texto || c.tipo}"`);
+      if (c.tipo === 'texto' && c.y > mm(32) && c.y < A4.altura - MARGENS_DA_ESCOLA.inferior) {
+        assert.ok(c.x >= MARGENS_DA_ESCOLA.esquerda - 0.01 && direita <= A4.largura - MARGENS_DA_ESCOLA.direita + 0.5, `"${c.texto}" passa da margem na folha ${i + 1}`);
+      }
+    });
+  });
+});
+
+test('na solicitação à Escola, muitos grupos continuam nas folhas seguintes, sem partir a tabela de um grupo', () => {
+  const oficio = solicitacaoAEscolaDeExemplo();
+  const muitos = { ...oficio, grupos: Array.from({ length: 3 * oficio.grupos.length }, (_, i) => ({ ...oficio.grupos[i % oficio.grupos.length], grupoId: `Z${i + 1}` })) };
+  const paginas = folhasDaSolicitacaoAEscola(muitos);
+  assert.ok(paginas.length > folhasDaSolicitacaoAEscola(oficio).length);
+  const junto = paginas.map(juntoDaPagina);
+  muitos.grupos.forEach((grupo) => {
+    const i = junto.findIndex((j) => j.includes(semEspacos(`GRUPO ${grupo.grupoId}N°`)) || j.includes(semEspacos(`GRUPO ${grupo.grupoId}`)));
+    assert.ok(i >= 0 && grupo.alunos.every((aluno) => junto[i].includes(semEspacos(aluno.nome.toLocaleUpperCase('pt-BR')))), `grupo ${grupo.grupoId} partido`);
+  });
+  paginas.forEach((pagina, i) => assert.ok(textosDaPagina(pagina).some((c) => c.texto === String(i + 1) && c.y > A4.altura - mm(17.5))));
+});
+
+test('na solicitação à Escola, um texto longo continua na folha seguinte e nada passa do pé da folha', () => {
+  const oficio = solicitacaoAEscolaDeExemplo();
+  const longa = { ...oficio, portaria: Array.from({ length: 60 }, (_, i) => `Portaria n° ${1000 + i}, de 10 de julho de 2025 da SES/MA, Art. 5º, com anexos e redação dada pela norma seguinte`).join('; ') };
+  const paginas = folhasDaSolicitacaoAEscola(longa);
+  assert.ok(paginas.length > folhasDaSolicitacaoAEscola(oficio).length);
+  paginas.forEach((pagina, i) => {
+    const noPe = textosDaPagina(pagina).filter((c) => c.y > A4.altura - MARGENS_DA_ESCOLA.inferior).map((c) => c.texto);
+    assert.deepEqual(noPe, [String(i + 1)], `texto no pé da folha ${i + 1}`);
+  });
+  // Só o corpo das folhas (sem o cabeçalho e o número), na ordem.
+  const doCorpo = (pagina) => textosDaPagina(pagina).filter((c) => c.y > mm(32) && c.y < A4.altura - MARGENS_DA_ESCOLA.inferior);
+  const tudo = semEspacos(paginas.map((pagina) => doCorpo(pagina).map((c) => c.texto).join('')).join(''));
+  assert.ok(tudo.includes(semEspacos(longa.portaria)));
+});
+
+test('a solicitação à Escola vira PDF e Word, com cabeçalho, rodapé, quebras de folha e as tabelas do modelo', () => {
+  const oficio = solicitacaoAEscolaDeExemplo();
+  const logo = { jpeg: Uint8Array.of(0xFF, 0xD8, 0xFF, 0xD9), png: PNG_DE_MENTIRA, largura: 160, altura: 160 };
+  const pdf = lerPdf(oficioAdministrativoEmPdf(oficio, { logo }));
+  assert.equal(pdf.paginas.length, folhasDaSolicitacaoAEscola(oficio, { logo }).length);
+  pdf.paginas.forEach((pagina) => assert.match(pagina.pagina, /\/MediaBox \[0 0 595\.28 841\.89\]/));
+
+  const docx = lerDocx(oficioAdministrativoEmDocx(oficio, { logo }));
+  const vinte = (pontos) => Math.round(pontos * 20);
+  assert.match(docx.documento, new RegExp(`<w:pgMar w:top="${vinte(mm(25.4))}" w:right="${vinte(mm(19.9))}" w:bottom="${vinte(mm(17.5))}" w:left="${vinte(mm(22.5))}" w:header="${vinte(mm(12.5))}" w:footer="${vinte(mm(12.5))}" `));
+  assert.match(docx.documento, /<w:pgSz w:w="11906" w:h="16838"\/>/);
+  ['UNIVERSIDADE CEUMA', 'COORDENAÇÃO DE ESTÁGIO'].forEach((linha) => assert.ok(docx.textoDe('word/header1.xml').includes(linha)));
+  assert.match(docx.textoDe('word/footer1.xml'), /w:instr=" PAGE "/);
+  assert.equal((docx.documento.match(/<w:pageBreakBefore\/>/g) || []).length, 3); // kit, docente e relação começam folha nova
+
+  // As tabelas: o kit (3 colunas), o docente e os dados do estágio (3 colunas), uma por grupo (8 colunas) e as assinaturas.
+  const porColunas = (n) => docx.tabelas.filter((t) => t.colunas.length === n);
+  assert.equal(porColunas(8).length, oficio.grupos.length);
+  const [kit, ficha] = porColunas(3);
+  assert.equal(kit.linhas.length, 1 + oficio.kit.length);
+  assert.equal(ficha.linhas.length, 38);
+  assert.deepEqual(ficha.linhas.filter((l) => l[0].fundo).map((l) => l[0].linhas.join(' ')), ['DOCENTE DE ESTÁGIO', 'DADOS DO ESTÁGIO']);
+  const texto = docx.paragrafos.flatMap((p) => p.linhas).join(' ');
+  [oficio.docente.cpf, ...oficio.grupos.flatMap((g) => g.alunos.map((a) => a.cpf)), `GRUPO ${oficio.grupos[0].grupoId}`, 'KIT ESTÁGIO']
+    .forEach((t) => assert.ok(texto.includes(t), `falta "${t}" no Word`));
+  // A carta com entrelinha 1,5, como no modelo.
+  assert.match(docx.documento, /<w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="auto"\/>/);
+});
+
+test('no Word, a solicitação à Escola usa as medidas do PDF: logo solta no cabeçalho, altura exata das linhas e grupo sem partir', () => {
+  const oficio = solicitacaoAEscolaDeExemplo();
+  const logo = { jpeg: Uint8Array.of(0xFF, 0xD8, 0xFF, 0xD9), png: PNG_DE_MENTIRA, largura: 160, altura: 160 };
+  const docx = lerDocx(oficioAdministrativoEmDocx(oficio, { logo }));
+  const vinte = (pontos) => Math.round(pontos * 20);
+  const linhaExata = (tamanho) => `w:line="${vinte(tamanho * 1.2)}" w:lineRule="exact"`;
+
+  // O cabeçalho como no modelo: a logo solta (não empurra o texto para baixo) e as três linhas a 37,7 mm,
+  // mais uma vazia, cada uma com 1,2 × 11 pt: o corpo começa na mesma altura que no PDF.
+  const cabecalho = docx.textoDe('word/header1.xml');
+  assert.doesNotMatch(cabecalho, /<w:tbl>/);
+  assert.match(cabecalho, /<wp:anchor /);
+  assert.equal(cabecalho.split(`<w:ind w:left="${vinte(mm(37.7))}"/>`).length - 1, 3);
+  assert.equal(cabecalho.split(linhaExata(11)).length - 1, 4);
+
+  // Nas tabelas, cada linha de texto tem 1,2 × o tamanho da letra e a célula tem 1,5 pt em cima e embaixo, como no PDF.
+  const [kit, ficha] = docx.tabelas.filter((t) => t.colunas.length === 3);
+  [kit, ficha, ...docx.tabelas.filter((t) => t.colunas.length === 8)].forEach((tabela) => tabela.linhas.flat().forEach((celula) => {
+    assert.match(celula.xml, /<w:tcMar><w:top w:w="30" w:type="dxa"\/>/, `margem da célula "${celula.linhas.join(' ')}"`);
+    assert.match(celula.xml, /w:line="(252|264|240)" w:lineRule="exact"/, `altura da linha em "${celula.linhas.join(' ')}"`);
+  }));
+  assert.ok(ficha.linhas.flat().filter((c) => c.linhas.length).every((c) => c.xml.includes(linhaExata(10.5)) || c.xml.includes(linhaExata(11))));
+
+  // A tabela de um grupo não se parte entre páginas: cada linha, menos a última, fica com a seguinte.
+  docx.tabelas.filter((t) => t.colunas.length === 8).forEach((tabela) => tabela.linhas.forEach((linha, i) => {
+    assert.equal(linha.every((celula) => celula.xml.includes('<w:keepNext/>')), i < tabela.linhas.length - 1);
+  }));
+  // A ficha do docente pode continuar na página seguinte, se precisar.
+  assert.ok(!ficha.xml.includes('<w:keepNext/>'));
+});
+
+test('no Word, a imagem pode ficar solta, na posição dada, sem empurrar o texto', () => {
+  const emu = (pontos) => Math.round(pontos * 12700);
+  const solta = paragrafoDocx({ linhas: ['UNIVERSIDADE'], imagem: { largura: 50, altura: 60, descricao: 'Logo', solta: { x: mm(6.3), y: mm(-2.6) } } });
+  assert.match(solta, /<wp:anchor [^>]*behindDoc="0"/);
+  assert.match(solta, new RegExp(`<wp:positionH relativeFrom="column"><wp:posOffset>${emu(mm(6.3))}</wp:posOffset></wp:positionH>`));
+  assert.match(solta, new RegExp(`<wp:positionV relativeFrom="paragraph"><wp:posOffset>${emu(mm(-2.6))}</wp:posOffset></wp:positionV>`));
+  assert.match(solta, /<wp:extent cx="635000" cy="762000"\/>/);
+  assert.match(solta, /<wp:wrapNone\/>/);
+  assert.doesNotMatch(solta, /<wp:inline/);
+  conferirXml(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<raiz>${solta}</raiz>`, 'parágrafo com a imagem solta');
+  // Sem "solta", a imagem continua na linha do texto.
+  assert.match(paragrafoDocx({ imagem: { largura: 50, altura: 60, descricao: 'Logo' } }), /<wp:inline /);
+});
+
+test('no Word, a entrelinha pode ser proporcional (1,5 linha)', () => {
+  assert.match(paragrafoDocx({ linhas: ['x'], entrelinha: 1.5 }), /w:line="360" w:lineRule="auto"/);
+  assert.doesNotMatch(paragrafoDocx({ linhas: ['x'] }), /w:line=/);
 });

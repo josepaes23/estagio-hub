@@ -25,6 +25,7 @@ Use o `README.md` quando a tarefa envolver a estrutura, as regras de negócio ou
 ## Segurança e LGPD
 
 - Use somente dados fictícios. Nunca versione documentos ou identificadores reais e não afrouxe as exclusões de dados do `.gitignore`.
+- Para analisar a estrutura de DOCX ou XLSX reais, não abra nem leia os originais. Execute `ferramentas/inspecionar-estrutura.js` sobre `dados-reais/` e leia somente o relatório sanitizado gerado por ele. Para reproduzir o texto e a formatação de um modelo DOCX, use `node ferramentas/ler-modelo-mascarado.js dados-reais <número>`, que mascara nomes, números e contatos antes de mostrar.
 - Passe todo texto vindo dos dados por `escapar()` antes de interpolá-lo em HTML.
 - Não exponha CPF. Se uma exibição for realmente necessária, use `mascararCpf()`.
 - Nunca grave senhas, tokens, chaves ou outros segredos no repositório.
