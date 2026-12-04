@@ -1,0 +1,12 @@
+html, body {
+    height: 100%;
+}
+
+:root, :host {
+    --bs-body-font-family: "Luckiest Guy", cursive, sans-serif;   
+}
+
+.form-container {
+    max-width: 350px;
+    padding: 1rem;
+} 

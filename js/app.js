@@ -1,3 +1,8 @@
+const sessao = sessionStorage.getItem('ceuma-sessao');
+if (!sessao) {
+  window.location.href = "login.html";
+}
+
 // Ponto de partida do protótipo.
 //
 // Como funciona:
